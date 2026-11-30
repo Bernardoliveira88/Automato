@@ -1,0 +1,598 @@
+(() => {
+  "use strict";
+
+  const STATION_COORDS = {
+    q0: { x: 133, y: 155 },
+    q1: { x: 333, y: 155 },
+    q2: { x: 533, y: 155 },
+    q3: { x: 733, y: 155 },
+    q4: { x: 933, y: 155 },
+    q_erro: { x: 533, y: 340 },
+  };
+
+  const SPEED_MAP = {
+    1: { label: "0.5×", stepMs: 1150, animMs: 650 },
+    2: { label: "1.0×", stepMs: 700, animMs: 420 },
+    3: { label: "2.0×", stepMs: 380, animMs: 240 },
+    4: { label: "3.5×", stepMs: 200, animMs: 130 },
+  };
+
+  const els = {
+    input: document.getElementById("cadeia-input"),
+    btnPlay: document.getElementById("btn-play"),
+    btnPrev: document.getElementById("btn-prev"),
+    btnNext: document.getElementById("btn-next"),
+    btnInstant: document.getElementById("btn-instant"),
+    btnReset: document.getElementById("btn-reset"),
+    speedRange: document.getElementById("speed-range"),
+    speedLabel: document.getElementById("speed-label"),
+    presetChips: document.getElementById("preset-chips"),
+    tapeContainer: document.getElementById("tape-container"),
+    tapeProgress: document.getElementById("tape-progress"),
+    statusPill: document.getElementById("station-status-pill"),
+    train: document.getElementById("metro-train"),
+    verdictBanner: document.getElementById("verdict-banner"),
+    verdictTitle: document.getElementById("verdict-title"),
+    verdictDetail: document.getElementById("verdict-detail"),
+    narratorList: document.getElementById("narrator-list"),
+    deltaBody: document.querySelector("#delta-table tbody"),
+    testsBody: document.querySelector("#tests-table tbody"),
+    testsSummary: document.getElementById("tests-summary"),
+    btnRunTests: document.getElementById("btn-run-tests"),
+    btnToggleFormal: document.getElementById("btn-toggle-formal"),
+    formalPanel: document.getElementById("formal-panel"),
+    stationInfoBadge: document.getElementById("station-info-badge"),
+    tabBtnDelta: document.getElementById("tab-btn-delta"),
+    tabBtnTests: document.getElementById("tab-btn-tests"),
+    tabDelta: document.getElementById("tab-delta"),
+    tabTests: document.getElementById("tab-tests"),
+  };
+
+  let formalDef = null;
+  let simData = null;
+  let currentStep = 0; // 0 = estado inicial q0 antes de ler qualquer símbolo
+  let isPlaying = false;
+  let playTimer = null;
+  let trainAnimFrame = null;
+
+  function getSpeedConfig() {
+    return SPEED_MAP[els.speedRange.value] || SPEED_MAP[2];
+  }
+
+  function stopPlayback() {
+    isPlaying = false;
+    if (playTimer) {
+      clearTimeout(playTimer);
+      playTimer = null;
+    }
+    els.btnPlay.textContent = "▶ Executar";
+  }
+
+  function setTrainPosition(x, y) {
+    els.train.setAttribute("transform", `translate(${x.toFixed(1)}, ${y.toFixed(1)})`);
+  }
+
+  function animateTrainAlongEdge(fromState, toState, durationMs) {
+    if (trainAnimFrame) {
+      cancelAnimationFrame(trainAnimFrame);
+      trainAnimFrame = null;
+    }
+
+    const edgeEl = document.getElementById(`edge-${fromState}-${toState}`);
+    if (!edgeEl || typeof edgeEl.getTotalLength !== "function" || durationMs <= 0) {
+      const dest = STATION_COORDS[toState];
+      setTrainPosition(dest.x, dest.y);
+      return;
+    }
+
+    const totalLen = edgeEl.getTotalLength();
+    const startTime = performance.now();
+
+    function frame(now) {
+      const elapsed = now - startTime;
+      const t = Math.min(1, elapsed / durationMs);
+      // Easing suave cúbico
+      const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      const point = edgeEl.getPointAtLength(eased * totalLen);
+      setTrainPosition(point.x, point.y);
+
+      if (t < 1) {
+        trainAnimFrame = requestAnimationFrame(frame);
+      } else {
+        const dest = STATION_COORDS[toState];
+        setTrainPosition(dest.x, dest.y);
+        trainAnimFrame = null;
+      }
+    }
+
+    trainAnimFrame = requestAnimationFrame(frame);
+  }
+
+  async function fetchSimulation(cadeia) {
+    const resp = await fetch("/api/simular", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ cadeia }),
+    });
+    if (!resp.ok) {
+      throw new Error("Erro ao simular cadeia no servidor.");
+    }
+    return resp.json();
+  }
+
+  async function loadSimulationForInput() {
+    stopPlayback();
+    simData = await fetchSimulation(els.input.value);
+    currentStep = 0;
+    highlightActiveChip(els.input.value);
+    renderTape();
+    renderNarrator();
+    updateVisualState(false);
+  }
+
+  function highlightActiveChip(cadeia) {
+    document.querySelectorAll(".preset-chip").forEach((chip) => {
+      chip.classList.toggle("active-chip", chip.dataset.cadeia === cadeia);
+    });
+  }
+
+  function renderTape() {
+    els.tapeContainer.innerHTML = "";
+    if (!simData) return;
+
+    if (simData.vazia) {
+      const emptyEl = document.createElement("div");
+      emptyEl.className = "tape-empty-badge";
+      emptyEl.textContent = "ε (cadeia vazia — 0 símbolos)";
+      els.tapeContainer.appendChild(emptyEl);
+      els.tapeProgress.textContent = "Passo 0 / 0";
+      return;
+    }
+
+    simData.passos.forEach((passo, idx) => {
+      const cell = document.createElement("div");
+      cell.className = "tape-cell";
+      if (idx < currentStep) {
+        cell.classList.add(passo.destino_erro ? "cell-error" : "cell-done");
+      } else if (idx === currentStep && currentStep < simData.comprimento) {
+        cell.classList.add("cell-active");
+      }
+
+      const idxSpan = document.createElement("span");
+      idxSpan.className = "cell-idx";
+      idxSpan.textContent = `[${idx}]`;
+
+      const charSpan = document.createElement("span");
+      charSpan.className = "cell-char";
+      charSpan.textContent = passo.simbolo === " " ? "␣" : passo.simbolo;
+
+      const catSpan = document.createElement("span");
+      catSpan.className = "cell-cat";
+      catSpan.textContent = passo.categoria || "∉ Σ";
+
+      cell.append(idxSpan, charSpan, catSpan);
+      els.tapeContainer.appendChild(cell);
+    });
+
+    els.tapeProgress.textContent = `Passo ${currentStep} / ${simData.comprimento}`;
+  }
+
+  function renderNarrator() {
+    els.narratorList.innerHTML = "";
+    if (!simData) return;
+
+    if (simData.vazia) {
+      const li = document.createElement("li");
+      li.className = "narrator-item step-current step-err";
+      li.textContent = "Cadeia vazia (ε): nenhum símbolo na fita; o trem permanece em q0 (Estação Partida).";
+      els.narratorList.appendChild(li);
+      return;
+    }
+
+    simData.passos.forEach((passo, idx) => {
+      const li = document.createElement("li");
+      li.className = "narrator-item " + (passo.destino_erro ? "step-err" : "step-ok");
+      if (idx + 1 === currentStep) {
+        li.classList.add("step-current");
+      }
+      li.textContent = passo.narracao;
+      li.title = "Clique para ir para este passo";
+      li.addEventListener("click", () => {
+        stopPlayback();
+        const prevStep = currentStep;
+        currentStep = idx + 1;
+        updateVisualState(currentStep === prevStep + 1);
+      });
+      els.narratorList.appendChild(li);
+    });
+
+    const activeItem = els.narratorList.querySelector(".step-current");
+    if (activeItem) {
+      activeItem.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+  }
+
+  function clearSvgHighlights() {
+    document.querySelectorAll(".station-node").forEach((node) => {
+      node.classList.remove("node-active", "node-accepted", "node-rejected");
+    });
+    document.querySelectorAll(".track-main, .track-error").forEach((edge) => {
+      edge.classList.remove("track-active", "track-active-error");
+    });
+    document.querySelectorAll(".edge-badge").forEach((badge) => {
+      badge.classList.remove("badge-active");
+    });
+    els.train.classList.remove("train-error", "train-accept");
+  }
+
+  function highlightDeltaTable(activeState, activeColKey) {
+    document.querySelectorAll("#delta-table tbody tr").forEach((tr) => {
+      tr.classList.toggle("delta-row-active", tr.dataset.state === activeState);
+    });
+    document.querySelectorAll("#delta-table tbody td").forEach((td) => {
+      const match =
+        activeState &&
+        activeColKey &&
+        td.dataset.state === activeState &&
+        td.dataset.col === activeColKey;
+      td.classList.toggle("delta-cell-active", Boolean(match));
+    });
+  }
+
+  function updateVisualState(animateMove) {
+    if (!simData || !formalDef) return;
+
+    clearSvgHighlights();
+    renderTape();
+    renderNarrator();
+
+    const activeState = simData.caminho_estados[currentStep] || "q0";
+    const stationMeta = formalDef.estacoes[activeState];
+    const atEnd = currentStep === simData.comprimento;
+
+    // Atualiza posição do trem
+    if (animateMove && currentStep > 0) {
+      const lastPasso = simData.passos[currentStep - 1];
+      animateTrainAlongEdge(
+        lastPasso.estado_origem,
+        lastPasso.estado_destino,
+        getSpeedConfig().animMs
+      );
+    } else {
+      const coords = STATION_COORDS[activeState];
+      setTrainPosition(coords.x, coords.y);
+    }
+
+    // Destaca trilha da transição recém-executada
+    if (currentStep > 0) {
+      const lastPasso = simData.passos[currentStep - 1];
+      const edgeId = `edge-${lastPasso.estado_origem}-${lastPasso.estado_destino}`;
+      const edgeEl = document.getElementById(edgeId);
+      if (edgeEl) {
+        edgeEl.classList.add(
+          lastPasso.destino_erro ? "track-active-error" : "track-active"
+        );
+      }
+      const badgeEl = document.querySelector(`.edge-badge[data-edge="${edgeId}"]`);
+      if (badgeEl) {
+        badgeEl.classList.add("badge-active");
+      }
+      highlightDeltaTable(lastPasso.estado_origem, lastPasso.chave_tabela);
+    } else {
+      highlightDeltaTable(activeState, null);
+    }
+
+    // Destaca estação atual
+    const nodeEl = document.getElementById(`node-${activeState}`);
+    if (nodeEl) {
+      if (atEnd) {
+        nodeEl.classList.add(simData.aceita ? "node-accepted" : "node-rejected");
+      } else {
+        nodeEl.classList.add("node-active");
+      }
+    }
+
+    // Cor do trem e pílula de status da estação
+    els.statusPill.className = "station-status-pill";
+    if (activeState === "q_erro" || (atEnd && !simData.aceita)) {
+      els.train.classList.add("train-error");
+      els.statusPill.classList.add("status-error");
+    } else if (stationMeta.final) {
+      els.train.classList.add("train-accept");
+      els.statusPill.classList.add("status-accept");
+    } else {
+      els.statusPill.classList.add("status-transit");
+    }
+    els.statusPill.textContent = `${activeState} · ${stationMeta.nome} · ${stationMeta.portas}`;
+
+    // Atualiza banner de veredito
+    els.verdictBanner.className = "verdict-banner";
+    if (atEnd && (simData.comprimento > 0 || simData.vazia)) {
+      if (simData.aceita) {
+        els.verdictBanner.classList.add("verdict-accept");
+        els.verdictBanner.querySelector(".verdict-icon").textContent = "✔";
+        els.verdictTitle.textContent = `ACEITA em ${simData.estado_final} (${stationMeta.nome})`;
+      } else {
+        els.verdictBanner.classList.add("verdict-reject");
+        els.verdictBanner.querySelector(".verdict-icon").textContent = "✘";
+        els.verdictTitle.textContent = `REJEITADA em ${simData.estado_final} (${stationMeta.nome})`;
+      }
+      els.verdictDetail.textContent = simData.motivo;
+    } else if (currentStep === 0) {
+      els.verdictBanner.classList.add("verdict-idle");
+      els.verdictBanner.querySelector(".verdict-icon").textContent = "🚇";
+      els.verdictTitle.textContent = "Trem estacionado em q0 (Estação Partida)";
+      els.verdictDetail.textContent =
+        "Clique em Executar ou Próximo para iniciar a leitura da fita.";
+    } else {
+      const passo = simData.passos[currentStep - 1];
+      els.verdictBanner.classList.add("verdict-running");
+      els.verdictBanner.querySelector(".verdict-icon").textContent = "🚆";
+      els.verdictTitle.textContent = `Em trânsito — ${stationMeta.nome} (${activeState})`;
+      els.verdictDetail.textContent = passo.narracao;
+    }
+
+    // Estado dos botões de navegação
+    els.btnPrev.disabled = currentStep === 0;
+    els.btnNext.disabled = currentStep >= simData.comprimento;
+  }
+
+  function scheduleNextStep() {
+    if (!isPlaying || !simData) return;
+
+    if (currentStep >= simData.comprimento) {
+      stopPlayback();
+      return;
+    }
+
+    playTimer = setTimeout(() => {
+      if (!isPlaying) return;
+      currentStep += 1;
+      updateVisualState(true);
+      if (currentStep < simData.comprimento) {
+        scheduleNextStep();
+      } else {
+        stopPlayback();
+      }
+    }, getSpeedConfig().stepMs);
+  }
+
+  async function startPlay() {
+    if (isPlaying) {
+      stopPlayback();
+      return;
+    }
+
+    if (!simData || simData.cadeia !== els.input.value) {
+      await loadSimulationForInput();
+    }
+
+    if (currentStep >= simData.comprimento) {
+      currentStep = 0;
+      updateVisualState(false);
+    }
+
+    if (simData.vazia) {
+      updateVisualState(false);
+      return;
+    }
+
+    isPlaying = true;
+    els.btnPlay.textContent = "⏸ Pausar";
+    // Avança primeiro passo imediatamente para resposta ágil
+    currentStep += 1;
+    updateVisualState(true);
+    if (currentStep < simData.comprimento) {
+      scheduleNextStep();
+    } else {
+      stopPlayback();
+    }
+  }
+
+  function renderDeltaTable() {
+    if (!formalDef) return;
+    els.deltaBody.innerHTML = "";
+    const cols = ["sinal", "digito", "ponto", "fora"];
+
+    formalDef.estados.forEach((estado) => {
+      const tr = document.createElement("tr");
+      tr.dataset.state = estado;
+      const meta = formalDef.estacoes[estado];
+
+      const tdState = document.createElement("td");
+      const badge = document.createElement("span");
+      badge.className = "state-pill";
+      if (meta.final) badge.classList.add("is-final");
+      if (meta.erro) badge.classList.add("is-erro");
+      badge.textContent = meta.final ? `${estado} ★` : estado;
+      badge.title = meta.nome;
+      tdState.appendChild(badge);
+      tr.appendChild(tdState);
+
+      cols.forEach((col) => {
+        const td = document.createElement("td");
+        td.dataset.state = estado;
+        td.dataset.col = col;
+        const dest = formalDef.transicoes[estado][col];
+        const destMeta = formalDef.estacoes[dest];
+        const pill = document.createElement("span");
+        pill.className = "state-pill";
+        if (destMeta.final) pill.classList.add("is-final");
+        if (destMeta.erro) pill.classList.add("is-erro");
+        pill.textContent = dest;
+        td.appendChild(pill);
+        tr.appendChild(td);
+      });
+
+      els.deltaBody.appendChild(tr);
+    });
+  }
+
+  function renderPresetChips() {
+    if (!formalDef) return;
+    els.presetChips.innerHTML = "";
+
+    const extras = [
+      { cadeia: "-12.345", esperado: true, label: "-12.345" },
+      { cadeia: "", esperado: false, label: "ε (vazia)" },
+      { cadeia: "-12a", esperado: false, label: "-12a" },
+    ];
+    const items = [
+      ...formalDef.casos_fase1.map((c) => ({ ...c, label: c.cadeia })),
+      ...extras,
+    ];
+
+    items.forEach((item) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `preset-chip ${item.esperado ? "chip-accept" : "chip-reject"}`;
+      btn.dataset.cadeia = item.cadeia;
+      btn.textContent = item.label;
+      btn.title = `${item.esperado ? "Aceita" : "Rejeitada"} — ${item.justificativa || ""}`;
+      btn.addEventListener("click", async () => {
+        els.input.value = item.cadeia;
+        await loadSimulationForInput();
+      });
+      els.presetChips.appendChild(btn);
+    });
+  }
+
+  async function runServerTests() {
+    const resp = await fetch("/api/testes?extras=1");
+    const data = await resp.json();
+    els.testsSummary.textContent = `${data.aprovados}/${data.total} casos aprovados (Fase 1 + extras)`;
+    els.testsBody.innerHTML = "";
+
+    data.resultados.forEach((r) => {
+      const tr = document.createElement("tr");
+
+      const tdCadeia = document.createElement("td");
+      tdCadeia.textContent = r.cadeia === "" ? "ε (vazia)" : r.cadeia;
+
+      const tdEsp = document.createElement("td");
+      tdEsp.innerHTML = `<span class="status-tag ${r.esperado ? "ok" : "bad"}">${
+        r.esperado ? "Aceita" : "Rejeitada"
+      }</span>`;
+
+      const tdObt = document.createElement("td");
+      tdObt.innerHTML = `<span class="status-tag ${r.obtido ? "ok" : "bad"}">${
+        r.obtido ? "Aceita" : "Rejeitada"
+      }</span>`;
+
+      const tdFinal = document.createElement("td");
+      tdFinal.innerHTML = `<code>${r.estado_final}</code>`;
+
+      const tdAction = document.createElement("td");
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn btn-ghost btn-sm";
+      btn.textContent = "Carregar";
+      btn.addEventListener("click", async () => {
+        els.input.value = r.cadeia;
+        await loadSimulationForInput();
+      });
+      tdAction.appendChild(btn);
+
+      tr.append(tdCadeia, tdEsp, tdObt, tdFinal, tdAction);
+      els.testsBody.appendChild(tr);
+    });
+  }
+
+  function bindEvents() {
+    els.btnPlay.addEventListener("click", startPlay);
+
+    els.btnNext.addEventListener("click", async () => {
+      stopPlayback();
+      if (!simData || simData.cadeia !== els.input.value) {
+        await loadSimulationForInput();
+      }
+      if (currentStep < simData.comprimento) {
+        currentStep += 1;
+        updateVisualState(true);
+      }
+    });
+
+    els.btnPrev.addEventListener("click", () => {
+      stopPlayback();
+      if (!simData) return;
+      if (currentStep > 0) {
+        currentStep -= 1;
+        updateVisualState(false);
+      }
+    });
+
+    els.btnInstant.addEventListener("click", async () => {
+      stopPlayback();
+      if (!simData || simData.cadeia !== els.input.value) {
+        await loadSimulationForInput();
+      }
+      currentStep = simData.comprimento;
+      updateVisualState(false);
+    });
+
+    els.btnReset.addEventListener("click", async () => {
+      await loadSimulationForInput();
+    });
+
+    els.input.addEventListener("input", () => {
+      loadSimulationForInput();
+    });
+
+    els.input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        startPlay();
+      }
+    });
+
+    els.speedRange.addEventListener("input", () => {
+      els.speedLabel.textContent = getSpeedConfig().label;
+    });
+
+    els.btnToggleFormal.addEventListener("click", () => {
+      els.formalPanel.classList.toggle("hidden");
+    });
+
+    els.tabBtnDelta.addEventListener("click", () => {
+      els.tabBtnDelta.classList.add("active");
+      els.tabBtnTests.classList.remove("active");
+      els.tabDelta.classList.add("active");
+      els.tabTests.classList.remove("active");
+    });
+
+    els.tabBtnTests.addEventListener("click", () => {
+      els.tabBtnTests.classList.add("active");
+      els.tabBtnDelta.classList.remove("active");
+      els.tabTests.classList.add("active");
+      els.tabDelta.classList.remove("active");
+    });
+
+    els.btnRunTests.addEventListener("click", runServerTests);
+
+    document.querySelectorAll(".station-node").forEach((node) => {
+      node.addEventListener("click", () => {
+        if (!formalDef) return;
+        const st = node.dataset.state;
+        const meta = formalDef.estacoes[st];
+        els.stationInfoBadge.textContent = `${st} (${meta.nome}): ${meta.descricao}`;
+      });
+    });
+  }
+
+  async function init() {
+    bindEvents();
+    els.speedLabel.textContent = getSpeedConfig().label;
+    const resp = await fetch("/api/definicao");
+    formalDef = await resp.json();
+    renderDeltaTable();
+    renderPresetChips();
+    await loadSimulationForInput();
+    await runServerTests();
+  }
+
+  init().catch((err) => {
+    console.error(err);
+    els.verdictTitle.textContent = "Erro ao conectar com o servidor Flask";
+    els.verdictDetail.textContent = err.message;
+  });
+})();
