@@ -1,3 +1,5 @@
+import sys
+
 DIGITOS = set("0123456789")
 SINAIS = set("+-")
 ALFABETO = DIGITOS | SINAIS | {"."}
@@ -110,4 +112,8 @@ def main():
 
 
 if __name__ == "__main__":
+    # Evita UnicodeEncodeError ao imprimir ε, Σ, δ e ✔ quando a saída não é UTF-8
+    for fluxo in (sys.stdout, sys.stderr):
+        if hasattr(fluxo, "reconfigure"):
+            fluxo.reconfigure(encoding="utf-8")
     main()

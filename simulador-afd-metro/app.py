@@ -14,6 +14,10 @@ from afd import (
 
 app = Flask(__name__)
 
+# Limite técnico da visualização (uma célula de fita e um item de diário por símbolo).
+# Não faz parte da linguagem reconhecida: o AFD aceita números de qualquer tamanho.
+TAMANHO_MAXIMO_CADEIA = 100
+
 
 @app.route("/")
 def index():
@@ -33,6 +37,7 @@ def api_definicao():
         {"cadeia": cadeia, "esperado": esperado, "justificativa": justificativa}
         for cadeia, esperado, justificativa in CASOS_TESTE_EXTRAS
     ]
+    definicao["tamanho_maximo_cadeia"] = TAMANHO_MAXIMO_CADEIA
     return jsonify(definicao)
 
 
@@ -46,6 +51,17 @@ def api_simular():
     cadeia = dados["cadeia"]
     if not isinstance(cadeia, str):
         return jsonify({"erro": "O campo 'cadeia' deve ser uma string."}), 400
+
+    if len(cadeia) > TAMANHO_MAXIMO_CADEIA:
+        return (
+            jsonify(
+                {
+                    "erro": f"Cadeia muito longa para a visualização: {len(cadeia)} símbolos "
+                    f"(limite de {TAMANHO_MAXIMO_CADEIA})."
+                }
+            ),
+            400,
+        )
 
     resultado = simular_afd(cadeia)
     return jsonify(resultado)

@@ -84,7 +84,7 @@ simulador-afd-metro/
 
 * **`GET /`**: renderiza a página principal (`templates/index.html`).
 * **`GET /api/definicao`**: retorna a 5-tupla formal, os metadados das estações, a tabela $\delta$ e as listas de casos pré-definidos.
-* **`POST /api/simular`**: recebe `{"cadeia": "..."}` via JSON (preservando espaços e cadeia vazia sem limpeza indevida) e retorna o resultado completo de `simular_afd(cadeia)`.
+* **`POST /api/simular`**: recebe `{"cadeia": "..."}` via JSON (preservando espaços e cadeia vazia sem limpeza indevida) e retorna o resultado completo de `simular_afd(cadeia)`. Cadeias com mais de `TAMANHO_MAXIMO_CADEIA` (100) símbolos recebem `400`: é um limite técnico da visualização (uma célula de fita por símbolo), não uma regra da linguagem.
 * **`GET /api/testes`**: executa `executar_bateria_testes` no servidor e retorna o resumo de aprovação e os detalhes de cada caso.
 
 ### Interface Interativa ([`static/script.js`](static/script.js))
@@ -113,6 +113,8 @@ python -m venv .venv
 ```powershell
 .\.venv\Scripts\python.exe afd.py
 ```
+
+O script termina com código de saída `1` se algum caso falhar. A suíte automatizada (pytest) fica na raiz do repositório; veja o [README principal](../README.md#testes-automatizados).
 
 ### 3. Iniciar o servidor web Flask
 

@@ -54,6 +54,12 @@
   let isPlaying = false;
   let playTimer = null;
   let trainAnimFrame = null;
+  let inputTimer = null; // debounce da digitação
+  let requestSeq = 0; // descarta respostas de requisições antigas que chegam fora de ordem
+
+  const INPUT_DEBOUNCE_MS = 150;
+  // Extras da bateria de testes exibidos como chips (os dados vêm de CASOS_TESTE_EXTRAS no servidor)
+  const EXTRAS_EM_DESTAQUE = ["-12.345", "", "-12a"];
 
   function getSpeedConfig() {
     return SPEED_MAP[els.speedRange.value] || SPEED_MAP[2];
@@ -66,6 +72,30 @@
       playTimer = null;
     }
     els.btnPlay.textContent = "▶ Executar";
+  }
+
+  // Rola apenas o contêiner (lista do diário ou fita) até o item, sem mover a página.
+  // `scrollIntoView` rolaria também a janela e tiraria a fita e os controles de vista.
+  function scrollWithinContainer(container, item, axis) {
+    const box = container.getBoundingClientRect();
+    const target = item.getBoundingClientRect();
+    if (axis === "x") {
+      const delta =
+        target.left < box.left
+          ? target.left - box.left
+          : target.right > box.right
+            ? target.right - box.right
+            : 0;
+      if (delta) container.scrollBy({ left: delta, behavior: "smooth" });
+      return;
+    }
+    const delta =
+      target.top < box.top
+        ? target.top - box.top
+        : target.bottom > box.bottom
+          ? target.bottom - box.bottom
+          : 0;
+    if (delta) container.scrollBy({ top: delta, behavior: "smooth" });
   }
 
   function setTrainPosition(x, y) {
@@ -115,19 +145,43 @@
       body: JSON.stringify({ cadeia }),
     });
     if (!resp.ok) {
-      throw new Error("Erro ao simular cadeia no servidor.");
+      const corpo = await resp.json().catch(() => null);
+      throw new Error((corpo && corpo.erro) || "Erro ao simular cadeia no servidor.");
     }
     return resp.json();
   }
 
-  async function loadSimulationForInput() {
+  function showError(err) {
+    console.error(err);
     stopPlayback();
-    simData = await fetchSimulation(els.input.value);
+    els.verdictBanner.className = "verdict-banner verdict-reject";
+    els.verdictBanner.querySelector(".verdict-icon").textContent = "⚠";
+    els.verdictTitle.textContent = "Erro ao consultar o servidor Flask";
+    els.verdictDetail.textContent = err.message;
+  }
+
+  // Busca a simulação da cadeia digitada. Retorna false se uma requisição mais nova
+  // tomou o lugar desta (a resposta antiga é descartada para não mostrar outra cadeia).
+  async function loadSimulationForInput() {
+    clearTimeout(inputTimer);
+    inputTimer = null;
+    stopPlayback();
+    const cadeia = els.input.value;
+    const seq = ++requestSeq;
+    const data = await fetchSimulation(cadeia);
+    if (seq !== requestSeq) return false;
+
+    simData = data;
     currentStep = 0;
-    highlightActiveChip(els.input.value);
-    renderTape();
-    renderNarrator();
+    highlightActiveChip(cadeia);
     updateVisualState(false);
+    return true;
+  }
+
+  // Garante que `simData` corresponde ao texto atual do campo antes de animar.
+  async function ensureSimulation() {
+    if (simData && simData.cadeia === els.input.value && !inputTimer) return true;
+    return loadSimulationForInput();
   }
 
   function highlightActiveChip(cadeia) {
@@ -175,6 +229,16 @@
     });
 
     els.tapeProgress.textContent = `Passo ${currentStep} / ${simData.comprimento}`;
+
+    // Mantém a cabeça de leitura visível em cadeias longas
+    const activeCell =
+      els.tapeContainer.querySelector(".cell-active") ||
+      els.tapeContainer.lastElementChild;
+    if (activeCell && currentStep > 0) {
+      scrollWithinContainer(els.tapeContainer, activeCell, "x");
+    } else {
+      els.tapeContainer.scrollLeft = 0;
+    }
   }
 
   function renderNarrator() {
@@ -208,7 +272,7 @@
 
     const activeItem = els.narratorList.querySelector(".step-current");
     if (activeItem) {
-      activeItem.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      scrollWithinContainer(els.narratorList, activeItem, "y");
     }
   }
 
@@ -363,9 +427,7 @@
       return;
     }
 
-    if (!simData || simData.cadeia !== els.input.value) {
-      await loadSimulationForInput();
-    }
+    if (!(await ensureSimulation())) return;
 
     if (currentStep >= simData.comprimento) {
       currentStep = 0;
@@ -432,15 +494,13 @@
     if (!formalDef) return;
     els.presetChips.innerHTML = "";
 
-    const extras = [
-      { cadeia: "-12.345", esperado: true, label: "-12.345" },
-      { cadeia: "", esperado: false, label: "ε (vazia)" },
-      { cadeia: "-12a", esperado: false, label: "-12a" },
-    ];
-    const items = [
-      ...formalDef.casos_fase1.map((c) => ({ ...c, label: c.cadeia })),
-      ...extras,
-    ];
+    const extras = EXTRAS_EM_DESTAQUE.map((cadeia) =>
+      formalDef.casos_extras.find((c) => c.cadeia === cadeia)
+    ).filter(Boolean);
+    const items = [...formalDef.casos_fase1, ...extras].map((c) => ({
+      ...c,
+      label: c.cadeia === "" ? "ε (vazia)" : c.cadeia,
+    }));
 
     items.forEach((item) => {
       const btn = document.createElement("button");
@@ -448,18 +508,33 @@
       btn.className = `preset-chip ${item.esperado ? "chip-accept" : "chip-reject"}`;
       btn.dataset.cadeia = item.cadeia;
       btn.textContent = item.label;
-      btn.title = `${item.esperado ? "Aceita" : "Rejeitada"} — ${item.justificativa || ""}`;
-      btn.addEventListener("click", async () => {
+      btn.title = `${item.esperado ? "Aceita" : "Rejeitada"} — ${item.justificativa}`;
+      btn.addEventListener("click", () => {
         els.input.value = item.cadeia;
-        await loadSimulationForInput();
+        loadSimulationForInput().catch(showError);
       });
       els.presetChips.appendChild(btn);
     });
   }
 
   async function runServerTests() {
-    const resp = await fetch("/api/testes?extras=1");
-    const data = await resp.json();
+    els.btnRunTests.disabled = true;
+    els.testsSummary.textContent = "Executando casos de teste no servidor...";
+    try {
+      const resp = await fetch("/api/testes?extras=1");
+      if (!resp.ok) {
+        throw new Error(`Servidor respondeu ${resp.status} ao executar os testes.`);
+      }
+      renderTestResults(await resp.json());
+    } catch (err) {
+      console.error(err);
+      els.testsSummary.textContent = `Falha ao executar os testes: ${err.message}`;
+    } finally {
+      els.btnRunTests.disabled = false;
+    }
+  }
+
+  function renderTestResults(data) {
     els.testsSummary.textContent = `${data.aprovados}/${data.total} casos aprovados (Fase 1 + extras)`;
     els.testsBody.innerHTML = "";
 
@@ -487,9 +562,9 @@
       btn.type = "button";
       btn.className = "btn btn-ghost btn-sm";
       btn.textContent = "Carregar";
-      btn.addEventListener("click", async () => {
+      btn.addEventListener("click", () => {
         els.input.value = r.cadeia;
-        await loadSimulationForInput();
+        loadSimulationForInput().catch(showError);
       });
       tdAction.appendChild(btn);
 
@@ -499,12 +574,17 @@
   }
 
   function bindEvents() {
-    els.btnPlay.addEventListener("click", startPlay);
+    els.btnPlay.addEventListener("click", () => {
+      startPlay().catch(showError);
+    });
 
     els.btnNext.addEventListener("click", async () => {
       stopPlayback();
-      if (!simData || simData.cadeia !== els.input.value) {
-        await loadSimulationForInput();
+      try {
+        if (!(await ensureSimulation())) return;
+      } catch (err) {
+        showError(err);
+        return;
       }
       if (currentStep < simData.comprimento) {
         currentStep += 1;
@@ -523,25 +603,32 @@
 
     els.btnInstant.addEventListener("click", async () => {
       stopPlayback();
-      if (!simData || simData.cadeia !== els.input.value) {
-        await loadSimulationForInput();
+      try {
+        if (!(await ensureSimulation())) return;
+      } catch (err) {
+        showError(err);
+        return;
       }
       currentStep = simData.comprimento;
       updateVisualState(false);
     });
 
-    els.btnReset.addEventListener("click", async () => {
-      await loadSimulationForInput();
+    els.btnReset.addEventListener("click", () => {
+      loadSimulationForInput().catch(showError);
     });
 
+    // Espera uma pausa curta na digitação antes de consultar o servidor
     els.input.addEventListener("input", () => {
-      loadSimulationForInput();
+      clearTimeout(inputTimer);
+      inputTimer = setTimeout(() => {
+        loadSimulationForInput().catch(showError);
+      }, INPUT_DEBOUNCE_MS);
     });
 
     els.input.addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
         e.preventDefault();
-        startPlay();
+        startPlay().catch(showError);
       }
     });
 
@@ -583,16 +670,16 @@
     bindEvents();
     els.speedLabel.textContent = getSpeedConfig().label;
     const resp = await fetch("/api/definicao");
+    if (!resp.ok) {
+      throw new Error(`Servidor respondeu ${resp.status} ao carregar a definição do AFD.`);
+    }
     formalDef = await resp.json();
+    els.input.maxLength = formalDef.tamanho_maximo_cadeia;
     renderDeltaTable();
     renderPresetChips();
     await loadSimulationForInput();
     await runServerTests();
   }
 
-  init().catch((err) => {
-    console.error(err);
-    els.verdictTitle.textContent = "Erro ao conectar com o servidor Flask";
-    els.verdictDetail.textContent = err.message;
-  });
+  init().catch(showError);
 })();

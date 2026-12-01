@@ -13,6 +13,7 @@ Restrição acadêmica:
     de conversão numérica. Todo reconhecimento ocorre exclusivamente pela máquina de estados.
 """
 
+import sys
 from typing import Any
 
 DIGITOS: frozenset[str] = frozenset("0123456789")
@@ -341,7 +342,16 @@ def executar_bateria_testes(incluir_extras: bool = True) -> list[dict[str, Any]]
     return resultados
 
 
+def configurar_saida_utf8() -> None:
+    """Evita UnicodeEncodeError ao imprimir ε, Σ e δ quando a saída não é UTF-8
+    (saída redirecionada para arquivo, CI ou terminais com code page cp1252)."""
+    for fluxo in (sys.stdout, sys.stderr):
+        if hasattr(fluxo, "reconfigure"):
+            fluxo.reconfigure(encoding="utf-8")
+
+
 if __name__ == "__main__":
+    configurar_saida_utf8()
     print("=== BATERIA DE TESTES DO AFD — LINHA DECIMAL ===")
     resultados = executar_bateria_testes(incluir_extras=True)
     total = len(resultados)
@@ -358,3 +368,5 @@ if __name__ == "__main__":
             f"Final: {item['estado_final']:<6} | {status:<5} | {item['justificativa']}"
         )
     print(f"\nResumo: {aprovados}/{total} casos aprovados.")
+    # Código de saída ≠ 0 quando algum caso falha, para scripts e CI detectarem a falha
+    sys.exit(0 if aprovados == total else 1)

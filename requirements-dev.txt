@@ -1,0 +1,2 @@
+-r simulador-afd-metro/requirements.txt
+pytest>=8.0
