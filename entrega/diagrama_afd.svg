@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 720" width="1000" height="720">
+  <title>Diagrama do AFD de números decimais com sinal opcional</title>
+  <desc>Gerado por entrega/gerar_diagrama.py a partir da tabela TRANSICOES de simulador-afd-metro/afd.py.</desc>
+  <defs>
+    <marker id="seta" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="11" markerHeight="11"
+            markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#1f2933" />
+    </marker>
+    <marker id="seta-erro" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="11" markerHeight="11"
+            markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#8a929b" />
+    </marker>
+    <style>
+      text { font-family: "Segoe UI", Arial, sans-serif; fill: #1f2933; }
+      .aresta { fill: none; stroke-width: 2; }
+      .no { fill: #ffffff; stroke: #1f2933; stroke-width: 2; }
+      .poco { fill: #eef0f2; stroke: #1f2933; stroke-width: 2; }
+      .estado { font-size: 21px; font-weight: 600; text-anchor: middle; }
+      .rotulo { font-family: Consolas, "Courier New", monospace; font-size: 20px; font-weight: 700;
+                 paint-order: stroke; stroke: #ffffff; stroke-width: 6px; stroke-linejoin: round; }
+      .titulo { font-size: 22px; font-weight: 700; }
+      .legenda { font-size: 15px; }
+      .legenda tspan.cod { font-family: Consolas, "Courier New", monospace; font-weight: 700; }
+    </style>
+  </defs>
+  <rect width="1000" height="720" fill="#ffffff" />
+  <text x="40" y="46" class="titulo">AFD M = (Q, Σ, δ, q₀, F): números decimais com sinal opcional</text>
+
+  <path class="aresta" d="M 30 230 L 88 230" stroke="#1f2933" marker-end="url(#seta)" />
+  <text x="28" y="216" class="legenda">início</text>
+
+  <path class="aresta" d="M 152.0 230.0 L 448.0 230.0" stroke="#1f2933" marker-end="url(#seta)" />
+  <text x="300" y="218" text-anchor="middle" class="rotulo" fill="#1f2933">0–9</text>
+  <path class="aresta" d="M 146.6 247.8 L 273.4 332.2" stroke="#1f2933" marker-end="url(#seta)" />
+  <text x="196" y="306" text-anchor="end" class="rotulo" fill="#1f2933">+, -</text>
+  <path class="aresta" d="M 120.0 262.0 C 120 500 360 575 529.1 518.3" stroke="#8a929b" marker-end="url(#seta-erro)" />
+  <text x="126" y="392" text-anchor="end" class="rotulo" fill="#8a929b">.</text>
+  <path class="aresta" d="M 326.6 332.2 L 453.4 247.8" stroke="#1f2933" marker-end="url(#seta)" />
+  <text x="402" y="304" text-anchor="start" class="rotulo" fill="#1f2933">0–9</text>
+  <path class="aresta" d="M 327.3 366.8 L 532.7 493.2" stroke="#8a929b" marker-end="url(#seta-erro)" />
+  <text x="424" y="458" text-anchor="end" class="rotulo" fill="#8a929b">+, -, .</text>
+  <path class="aresta" d="M 466.5 201.0 C 425 130 535 130 493.5 201.0" stroke="#1f2933" marker-end="url(#seta)" />
+  <text x="480" y="128" text-anchor="middle" class="rotulo" fill="#1f2933">0–9</text>
+  <path class="aresta" d="M 488.8 260.8 L 551.2 479.2" stroke="#8a929b" marker-end="url(#seta-erro)" />
+  <text x="506" y="368" text-anchor="end" class="rotulo" fill="#8a929b">+, -</text>
+  <path class="aresta" d="M 512.0 230.0 L 658.0 230.0" stroke="#1f2933" marker-end="url(#seta)" />
+  <text x="585" y="218" text-anchor="middle" class="rotulo" fill="#1f2933">.</text>
+  <path class="aresta" d="M 722.0 230.0 L 848.0 230.0" stroke="#1f2933" marker-end="url(#seta)" />
+  <text x="785" y="218" text-anchor="middle" class="rotulo" fill="#1f2933">0–9</text>
+  <path class="aresta" d="M 676.5 259.0 L 573.5 481.0" stroke="#8a929b" marker-end="url(#seta-erro)" />
+  <text x="670" y="300" text-anchor="start" class="rotulo" fill="#8a929b">+, -, .</text>
+  <path class="aresta" d="M 866.5 201.0 C 825 130 935 130 893.5 201.0" stroke="#1f2933" marker-end="url(#seta)" />
+  <text x="880" y="128" text-anchor="middle" class="rotulo" fill="#1f2933">0–9</text>
+  <path class="aresta" d="M 855.9 251.1 L 584.1 488.9" stroke="#8a929b" marker-end="url(#seta-erro)" />
+  <text x="782" y="332" text-anchor="start" class="rotulo" fill="#8a929b">+, -, .</text>
+  <path class="aresta" d="M 573.5 539.0 C 615 610 505 610 546.5 539.0" stroke="#8a929b" marker-end="url(#seta-erro)" />
+  <text x="560" y="618" text-anchor="middle" class="rotulo" fill="#8a929b">0–9, +, -, .</text>
+
+  <circle cx="120" cy="230" r="32" class="no" />
+  <text x="120" y="236" class="estado">q<tspan dy="5" font-size="15">0</tspan></text>
+  <circle cx="300" cy="350" r="32" class="no" />
+  <text x="300" y="356" class="estado">q<tspan dy="5" font-size="15">1</tspan></text>
+  <circle cx="480" cy="230" r="32" class="no" />
+  <circle cx="480" cy="230" r="26" class="no" />
+  <text x="480" y="236" class="estado">q<tspan dy="5" font-size="15">2</tspan></text>
+  <circle cx="690" cy="230" r="32" class="no" />
+  <text x="690" y="236" class="estado">q<tspan dy="5" font-size="15">3</tspan></text>
+  <circle cx="880" cy="230" r="32" class="no" />
+  <circle cx="880" cy="230" r="26" class="no" />
+  <text x="880" y="236" class="estado">q<tspan dy="5" font-size="15">4</tspan></text>
+  <circle cx="560" cy="510" r="32" class="poco" />
+  <text x="560" y="516" class="estado">q<tspan dy="5" font-size="13">erro</tspan></text>
+
+  <line x1="40" y1="650" x2="960" y2="650" stroke="#d5d9de" />
+  <text x="40" y="676" class="legenda">Círculo duplo = estado final (F = {q₂, q₄}). Seta “início” = estado inicial q₀. <tspan class="cod">0–9</tspan> = dez transições, uma para cada dígito 0, 1, …, 9.</text>
+  <text x="40" y="700" class="legenda">q<tspan dy="4" font-size="11">erro</tspan><tspan dy="-4"> = estado poço: nenhum símbolo sai dele. Σ = {0–9, +, -, .}; símbolo fora de Σ (ex.: </tspan><tspan class="cod">a</tspan>, <tspan class="cod">,</tspan>) rejeita a cadeia.</text>
+</svg>

@@ -15,7 +15,7 @@ O sistema traduz o funcionamento formal de um AFD em uma viagem de metrô intera
 * **Diagrama de estados (SVG):** a mesma linha como mapa de metrô em 2D, com o trem animado sobre a curva exata de cada transição $\delta(q_i, c) \to q_j$. Um botão no palco alterna entre a maquete e o diagrama.
 * **Veredito:** ao fim da fita, o painel de veredito mostra *Aceita* ou *Rejeitada* com o motivo, e um carimbo aparece no palco quando o trem chega à última estação.
 * **Painel Estudo:** reúne a tabela de transição ($\delta$) sincronizada com o passo atual, a 5-tupla, o diário de bordo (narração de cada transição) e a bateria de testes.
-* **Casos de teste:** o menu da barra superior lista os 10 casos oficiais da Fase 1 (7 aceitos e 3 rejeitados) e 8 casos extras de borda, separados em aceitas e rejeitadas; um clique carrega o caso na fita.
+* **Casos de teste:** o menu da barra superior lista os 10 casos oficiais da Fase 1 (7 aceitos e 3 rejeitados) e 10 casos extras de borda, separados em aceitas e rejeitadas; um clique carrega o caso na fita.
 
 ---
 
@@ -83,7 +83,7 @@ simulador-afd-metro/
 * **`diagnosticar_resultado(cadeia, estado_final)`**: produz a justificativa final de aceitação ou rejeição, tratando explicitamente a cadeia vazia (`""` permanecendo em `q0`) e paradas em estados não finais (`q1`, `q3`, `q_erro`).
 * **`simular_afd(cadeia)`**: executa o autômato sobre toda a cadeia, registrando `caminho_estados`, a lista completa de `passos`, o `estado_final`, o status booleano `aceita` e o `motivo`.
 * **`obter_definicao_formal()`**: retorna a formalização completa ($Q, \Sigma, \delta, q_0, F$) e os metadados das estações para alimentar a interface web.
-* **`executar_bateria_testes(incluir_extras=True)`**: roda automaticamente os 10 casos da Fase 1 (`7`, `42`, `+42`, `-42`, `3.14`, `-0.5`, `007.250`, `3.`, `.5`, `1.2.3`) e, opcionalmente, os 8 casos extras (`""`, `+`, `-`, `.`, `--5`, `-12.345`, `-12a`, `4+2`).
+* **`executar_bateria_testes(incluir_extras=True)`**: roda automaticamente os 10 casos da Fase 1 (`7`, `42`, `+42`, `-42`, `3.14`, `-0.5`, `007.250`, `3.`, `.5`, `1.2.3`) e, opcionalmente, os 10 casos extras (`""`, `+`, `-`, `.`, `--5`, `-12.345`, `-12a`, `12a`, `3,14`, `4+2`).
 
 ### Servidor Flask ([`app.py`](app.py))
 

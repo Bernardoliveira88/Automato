@@ -323,6 +323,10 @@
               <dt>F</dt><dd><code>{q2, q4}</code></dd>
             </dl>
 
+            <h3 class="eyebrow">Expressão regular</h3>
+            <p class="tupla-formula er-formula">(+ | - | ε) d d* (ε | . d d*)</p>
+            <p class="panel-note">Com <code>d = (0|1|…|9)</code>. Em Python: <code>[+-]?[0-9]+(\.[0-9]+)?</code> com <code>re.fullmatch</code>, usada só para conferir o AFD (<code>expressao_regular.py</code>).</p>
+
             <h3 class="eyebrow">Estações</h3>
             <ul class="legend">
               <li><i class="dot dot-start"></i><b>q0</b> Estação Partida <span>inicial</span></li>

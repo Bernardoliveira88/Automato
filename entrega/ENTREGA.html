@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<title>AFD Linha Decimal — Entrega da Parte 2</title>
+<style>
+  @page { size: A4; margin: 16mm 16mm 18mm; }
+  :root { --tinta: #1f2933; --suave: #52606d; --linha: #d5d9de; --fundo: #f4f6f8; --ok: #1e6b3a; --nao: #9b2c2c; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", Arial, sans-serif; color: var(--tinta); font-size: 10pt; line-height: 1.4;
+         max-width: 860px; margin: 24px auto; padding: 0 20px; }
+  @media print { body { margin: 0; padding: 0; max-width: none; } }
+  h1 { font-size: 19pt; margin: 0 0 2px; letter-spacing: -0.01em; }
+  .sub { color: var(--suave); margin: 0 0 14px; }
+  h2 { font-size: 12.5pt; margin: 14px 0 5px; padding-top: 6px; border-top: 1.5px solid var(--tinta); break-after: avoid; }
+  h3 { font-size: 10.5pt; margin: 12px 0 4px; break-after: avoid; }
+  p { margin: 4px 0 8px; }
+  code, .mono { font-family: Consolas, "Courier New", monospace; font-size: 0.95em; }
+  .formula { font-family: Consolas, "Courier New", monospace; font-size: 12.5pt; font-weight: 700; background: var(--fundo);
+             border-left: 4px solid var(--tinta); padding: 8px 12px; margin: 8px 0 10px; }
+  table { border-collapse: collapse; width: 100%; margin: 5px 0 8px; break-inside: avoid; font-size: 9pt; }
+  th, td { border: 1px solid var(--linha); padding: 2.5px 6px; text-align: left; vertical-align: top; }
+  th { background: var(--fundo); font-weight: 600; }
+  td.c, th.c { text-align: center; }
+  .ok { color: var(--ok); font-weight: 600; }
+  .nao { color: var(--nao); font-weight: 600; }
+  .grade { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .bloco { break-inside: avoid; min-width: 0; }
+  .nota { color: var(--suave); font-size: 9.4pt; }
+  figure { margin: 6px 0 4px; break-inside: avoid; }
+  figure img { width: 100%; border: 1px solid var(--linha); }
+  dl.tupla { display: grid; grid-template-columns: 34px 1fr; gap: 3px 10px; margin: 6px 0 10px; }
+  dl.tupla dt { font-weight: 700; }
+  dl.tupla dd { margin: 0; }
+  ol.passos, ul.lista { margin: 4px 0 8px; padding-left: 20px; }
+  .quebra { break-before: page; }
+</style>
+</head>
+<body>
+
+<h1>AFD “Linha Decimal”: números decimais com sinal opcional</h1>
+<p class="sub">Teoria da Computação · 2026.2 · Parte 2 · Prof. Me. Júlio César Andrade<br />
+Bernardo Santos Araujo e Isaac Fonseca Gonçalves dos Santos · código: <span class="mono">github.com/Bernardoliveira88/Automato</span></p>
+
+<h2>1. Linguagem reconhecida</h2>
+<p>L é o conjunto das cadeias com <b>sinal opcional</b> (<code>+</code> ou <code>-</code>), <b>um ou mais dígitos</b> e, opcionalmente,
+<b>um ponto seguido de um ou mais dígitos</b>. Aceitas: <code>7</code>, <code>+42</code>, <code>-0.5</code>, <code>007.250</code>.
+Rejeitadas: a cadeia vazia, <code>3.</code>, <code>.5</code>, <code>1.2.3</code>, <code>12a</code>, <code>3,14</code>.</p>
+
+<h2>2. Gramática regular (Fase 1)</h2>
+<div class="grade">
+  <div class="bloco">
+    <p>G = (V, T, P, Q0), linear à direita, com V = {Q0, Q1, Q2, Q3, Q4}, T = Σ e símbolo inicial Q0.
+    Aqui <code>d</code> abrevia cada um dos dígitos: <code>Q0 → d Q2</code> representa as 10 produções
+    <code>Q0 → 0 Q2 | 1 Q2 | … | 9 Q2</code>.</p>
+    <table>
+      <tr><th>Produções P</th><th>Significado</th></tr>
+      <tr><td class="mono">Q0 → + Q1 | - Q1 | d Q2</td><td>começa com sinal ou com dígito</td></tr>
+      <tr><td class="mono">Q1 → d Q2</td><td>depois do sinal, dígito obrigatório</td></tr>
+      <tr><td class="mono">Q2 → d Q2 | . Q3 | ε</td><td>mais dígitos, ponto, ou fim</td></tr>
+      <tr><td class="mono">Q3 → d Q4</td><td>depois do ponto, dígito obrigatório</td></tr>
+      <tr><td class="mono">Q4 → d Q4 | ε</td><td>mais dígitos decimais, ou fim</td></tr>
+    </table>
+  </div>
+  <div class="bloco">
+    <p>Cada variável corresponde a um estado do AFD e cada produção <code>Qi → a Qj</code> a uma transição δ(qi, a) = qj.
+    As produções <code>Q2 → ε</code> e <code>Q4 → ε</code> marcam os estados finais q2 e q4.
+    q_erro não precisa de variável: dele não se chega a nenhuma cadeia aceita.</p>
+    <p><b>Derivação de <code>-12.345</code>:</b><br />
+    <span class="mono">Q0 ⇒ -Q1 ⇒ -1Q2 ⇒ -12Q2 ⇒ -12.Q3 ⇒ -12.3Q4 ⇒ -12.34Q4 ⇒ -12.345Q4 ⇒ -12.345</span></p>
+  </div>
+</div>
+
+<h2>3. Formalização M = (Q, Σ, δ, q0, F)</h2>
+<div class="grade">
+  <div class="bloco">
+    <dl class="tupla">
+      <dt>Q</dt><dd><code>{q0, q1, q2, q3, q4, q_erro}</code></dd>
+      <dt>Σ</dt><dd><code>{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, +, -, .}</code> (13 símbolos)</dd>
+      <dt>δ</dt><dd>Q × Σ → Q, total, dada pela tabela ao lado</dd>
+      <dt>q0</dt><dd><code>q0</code></dd>
+      <dt>F</dt><dd><code>{q2, q4}</code></dd>
+    </dl>
+    <table>
+      <tr><th>Estado</th><th>Papel</th></tr>
+      <tr><td class="mono">q0</td><td>início; nada lido ainda</td></tr>
+      <tr><td class="mono">q1</td><td>leu o sinal; falta um dígito</td></tr>
+      <tr><td class="mono">q2 ∈ F</td><td>parte inteira válida</td></tr>
+      <tr><td class="mono">q3</td><td>leu o ponto; falta um dígito</td></tr>
+      <tr><td class="mono">q4 ∈ F</td><td>parte decimal válida</td></tr>
+      <tr><td class="mono">q_erro</td><td>estado poço: nunca mais aceita</td></tr>
+    </table>
+  </div>
+  <div class="bloco">
+    <table>
+      <tr><th>δ</th><th class="c">0, 1, …, 9</th><th class="c">+</th><th class="c">-</th><th class="c">.</th></tr>
+      <tr><td class="mono">→ q0</td><td class="c mono">q2</td><td class="c mono">q1</td><td class="c mono">q1</td><td class="c mono">q_erro</td></tr>
+      <tr><td class="mono">q1</td><td class="c mono">q2</td><td class="c mono">q_erro</td><td class="c mono">q_erro</td><td class="c mono">q_erro</td></tr>
+      <tr><td class="mono">* q2</td><td class="c mono">q2</td><td class="c mono">q_erro</td><td class="c mono">q_erro</td><td class="c mono">q3</td></tr>
+      <tr><td class="mono">q3</td><td class="c mono">q4</td><td class="c mono">q_erro</td><td class="c mono">q_erro</td><td class="c mono">q_erro</td></tr>
+      <tr><td class="mono">* q4</td><td class="c mono">q4</td><td class="c mono">q_erro</td><td class="c mono">q_erro</td><td class="c mono">q_erro</td></tr>
+      <tr><td class="mono">q_erro</td><td class="c mono">q_erro</td><td class="c mono">q_erro</td><td class="c mono">q_erro</td><td class="c mono">q_erro</td></tr>
+    </table>
+    <p class="nota">→ estado inicial; * estado final. A coluna “0, 1, …, 9” vale para cada um dos 10 dígitos.
+    δ é total: cada par (estado, símbolo) tem exatamente um destino, por isso o autômato é determinístico.
+    Um símbolo fora de Σ faz a cadeia não pertencer a Σ*, então ela é rejeitada; no código isso é uma coluna extra que leva a q_erro.</p>
+  </div>
+</div>
+
+<h2>4. Diagrama de estados</h2>
+<figure><img src="diagrama_afd.svg" alt="Diagrama do AFD com os estados q0, q1, q2, q3, q4 e q_erro" /></figure>
+<p class="nota">Gerado por <code>entrega/gerar_diagrama.py</code> a partir da tabela <code>TRANSICOES</code> de <code>afd.py</code>:
+as setas e os rótulos são lidos de δ, então o diagrama não pode divergir do código.</p>
+
+<h2 class="quebra">5. Expressão regular</h2>
+<p><b>Notação.</b> <code>|</code> união; <code>*</code> fecho de Kleene (zero ou mais repetições); parênteses agrupam;
+concatenação por justaposição; <code>ε</code> é a cadeia vazia. <code>d</code> abrevia <code>(0|1|2|3|4|5|6|7|8|9)</code>.
+Na expressão, <code>+</code>, <code>-</code> e <code>.</code> são <b>símbolos de Σ</b>, nunca operadores.</p>
+<div class="formula">ER = (+ | - | ε) d d* (ε | . d d*)</div>
+
+<div class="grade">
+  <div class="bloco">
+    <h3>Trecho a trecho no diagrama</h3>
+    <table>
+      <tr><th>Trecho</th><th>No AFD</th></tr>
+      <tr><td class="mono">(+ | - | ε)</td><td>q0 → q1 com <code>+</code> ou <code>-</code>, ou nenhum sinal</td></tr>
+      <tr><td class="mono">d</td><td>q0 → q2 ou q1 → q2: primeiro dígito obrigatório</td></tr>
+      <tr><td class="mono">d*</td><td>laço de q2</td></tr>
+      <tr><td class="mono">(ε | …)</td><td>parar em q2 (final) ou seguir pelo ponto</td></tr>
+      <tr><td class="mono">. d</td><td>q2 → q3 → q4: ponto e dígito obrigatório</td></tr>
+      <tr><td class="mono">d*</td><td>laço de q4</td></tr>
+    </table>
+  </div>
+  <div class="bloco">
+    <h3>Como foi obtida (eliminação de estados)</h3>
+    <ol class="passos">
+      <li>Eliminar q1: de q0 a q2 há <code>d</code> direto e <code>(+|-) d</code> via q1, juntos <code>(+ | - | ε) d</code>.</li>
+      <li>Eliminar q3: de q2 a q4 fica <code>. d</code>.</li>
+      <li>Laços: <code>d*</code> em q2 e em q4. q_erro não leva a estado final e sai do cálculo.</li>
+      <li>Caminhos até F: terminar em q2 dá <code>(+|-|ε) d d*</code>; em q4 acrescenta <code>. d d*</code>.
+      Unindo os dois finais: <code>(+ | - | ε) d d* (ε | . d d*)</code>.</li>
+    </ol>
+  </div>
+</div>
+
+<h3>A mesma expressão em Python (usada só para conferir)</h3>
+<div class="formula">re.fullmatch(r"[+-]?[0-9]+(\.[0-9]+)?", cadeia)</div>
+<table>
+  <tr><th>Python</th><th>Notação da entrega</th><th>Cuidado</th></tr>
+  <tr><td class="mono">[+-]?</td><td class="mono">(+ | - | ε)</td><td>dentro de <code>[ ]</code>, <code>+</code> é o caractere</td></tr>
+  <tr><td class="mono">[0-9]+</td><td class="mono">d d*</td><td>fora de <code>[ ]</code>, <code>+</code> é “uma ou mais vezes”; <code>\d</code> aceitaria dígitos Unicode como <code>٣</code></td></tr>
+  <tr><td class="mono">\.</td><td class="mono">.</td><td>sem a barra, <code>.</code> casa qualquer caractere e <code>3a14</code> passaria</td></tr>
+  <tr><td class="mono">( … )?</td><td class="mono">(ε | …)</td><td><code>fullmatch</code> exige a cadeia inteira; <code>match</code> aceitaria <code>3.</code> casando só o <code>3</code></td></tr>
+</table>
+
+<h2>6. Implementação e coerência</h2>
+<ul class="lista">
+  <li><b>Código:</b> <code>automato.py</code> (Fase 1, terminal) e <code>simulador-afd-metro/afd.py</code> (Fase 2, usado pela interface).
+  δ é o dicionário <code>TRANSICOES</code>; <code>classificar_simbolo</code> identifica dígito, sinal, ponto ou símbolo fora de Σ;
+  um laço lê a cadeia símbolo a símbolo fazendo <code>estado = δ(estado, símbolo)</code>; a cadeia é aceita se o último estado está em F.
+  A validação não usa regex, <code>float()</code> nem <code>int()</code>.</li>
+  <li><b>Coerência:</b> <code>python expressao_regular.py</code> compara <code>re.fullmatch</code> com os dois simuladores em 141.626 cadeias
+  (todas as de até 3 símbolos sobre Σ ∪ {a, vírgula, espaço} e todas as de até 6 sobre {0, 7, +, -, ., a, vírgula}): <b>0 divergências</b>.
+  A suíte <code>pytest</code> repete essa conferência a cada push.</li>
+</ul>
+
+<h2>7. Testes</h2>
+<h3>Aceitas (terminam em F) e o trecho da ER que casa</h3>
+<table>
+  <tr><th>Cadeia</th><th>Caminho</th><th class="c">(+ | - | ε)</th><th class="c">d d*</th><th class="c">(ε | . d d*)</th></tr>
+  <tr><td class="mono">7</td><td class="mono">q0 → q2</td><td class="c">ε</td><td class="c mono">7</td><td class="c">ε</td></tr>
+  <tr><td class="mono">42</td><td class="mono">q0 → q2 → q2</td><td class="c">ε</td><td class="c mono">42</td><td class="c">ε</td></tr>
+  <tr><td class="mono">+42</td><td class="mono">q0 → q1 → q2 → q2</td><td class="c mono">+</td><td class="c mono">42</td><td class="c">ε</td></tr>
+  <tr><td class="mono">-42</td><td class="mono">q0 → q1 → q2 → q2</td><td class="c mono">-</td><td class="c mono">42</td><td class="c">ε</td></tr>
+  <tr><td class="mono">3.14</td><td class="mono">q0 → q2 → q3 → q4 → q4</td><td class="c">ε</td><td class="c mono">3</td><td class="c mono">.14</td></tr>
+  <tr><td class="mono">-0.5</td><td class="mono">q0 → q1 → q2 → q3 → q4</td><td class="c mono">-</td><td class="c mono">0</td><td class="c mono">.5</td></tr>
+  <tr><td class="mono">007.250</td><td class="mono">q0 → q2 → q2 → q2 → q3 → q4 → q4 → q4</td><td class="c">ε</td><td class="c mono">007</td><td class="c mono">.250</td></tr>
+  <tr><td class="mono">-12.345</td><td class="mono">q0 → q1 → q2 → q2 → q3 → q4 → q4 → q4</td><td class="c mono">-</td><td class="c mono">12</td><td class="c mono">.345</td></tr>
+</table>
+
+<h3>Rejeitadas e o motivo no diagrama e na ER</h3>
+<table>
+  <tr><th>Cadeia</th><th>Caminho</th><th>No AFD</th><th>Na ER</th></tr>
+  <tr><td>vazia</td><td class="mono">q0</td><td>para em q0 ∉ F</td><td><code>d</code> é obrigatório: ε não casa</td></tr>
+  <tr><td class="mono">+</td><td class="mono">q0 → q1</td><td>para em q1 ∉ F</td><td>falta o <code>d</code> depois do sinal</td></tr>
+  <tr><td class="mono">-</td><td class="mono">q0 → q1</td><td>para em q1 ∉ F</td><td>falta o <code>d</code> depois do sinal</td></tr>
+  <tr><td class="mono">3.</td><td class="mono">q0 → q2 → q3</td><td>para em q3 ∉ F</td><td><code>. d d*</code> exige dígito após o ponto</td></tr>
+  <tr><td class="mono">.</td><td class="mono">q0 → q_erro</td><td>δ(q0, .) = q_erro</td><td>nada antes do ponto: falta <code>d d*</code></td></tr>
+  <tr><td class="mono">.5</td><td class="mono">q0 → q_erro → q_erro</td><td>δ(q0, .) = q_erro</td><td>parte inteira <code>d d*</code> é obrigatória</td></tr>
+  <tr><td class="mono">1.2.3</td><td class="mono">q0 → q2 → q3 → q4 → q_erro → q_erro</td><td>δ(q4, .) = q_erro</td><td><code>(ε | . d d*)</code> admite um único ponto</td></tr>
+  <tr><td class="mono">--5</td><td class="mono">q0 → q1 → q_erro → q_erro</td><td>δ(q1, -) = q_erro</td><td><code>(+ | - | ε)</code> admite um sinal só</td></tr>
+  <tr><td class="mono">4+2</td><td class="mono">q0 → q2 → q_erro → q_erro</td><td>δ(q2, +) = q_erro</td><td>sinal só no início</td></tr>
+  <tr><td class="mono">-12a</td><td class="mono">q0 → q1 → q2 → q2 → q_erro</td><td><code>a</code> ∉ Σ → q_erro</td><td><code>a</code> não aparece na ER</td></tr>
+  <tr><td class="mono">12a</td><td class="mono">q0 → q2 → q2 → q_erro</td><td><code>a</code> ∉ Σ → q_erro</td><td><code>a</code> não aparece na ER</td></tr>
+  <tr><td class="mono">3,14</td><td class="mono">q0 → q2 → q_erro → q_erro → q_erro</td><td>vírgula ∉ Σ → q_erro</td><td>o separador da ER é <code>.</code>; vírgula não está em Σ</td></tr>
+</table>
+
+<div class="grade">
+  <div class="bloco">
+    <h3>Passo a passo: <code>-12.345</code> <span class="ok">aceita</span></h3>
+    <table>
+      <tr><th class="c">#</th><th>δ(estado, símbolo)</th><th>Próximo</th></tr>
+      <tr><td class="c">1</td><td class="mono">δ(q0, -)</td><td class="mono">q1</td></tr>
+      <tr><td class="c">2</td><td class="mono">δ(q1, 1)</td><td class="mono">q2</td></tr>
+      <tr><td class="c">3</td><td class="mono">δ(q2, 2)</td><td class="mono">q2</td></tr>
+      <tr><td class="c">4</td><td class="mono">δ(q2, .)</td><td class="mono">q3</td></tr>
+      <tr><td class="c">5</td><td class="mono">δ(q3, 3)</td><td class="mono">q4</td></tr>
+      <tr><td class="c">6</td><td class="mono">δ(q4, 4)</td><td class="mono">q4</td></tr>
+      <tr><td class="c">7</td><td class="mono">δ(q4, 5)</td><td class="mono">q4</td></tr>
+    </table>
+    <p>Fim da cadeia em q4 ∈ F: <span class="ok">aceita</span>.</p>
+  </div>
+  <div class="bloco">
+    <h3>Passo a passo: <code>1.2.3</code> <span class="nao">rejeitada</span></h3>
+    <table>
+      <tr><th class="c">#</th><th>δ(estado, símbolo)</th><th>Próximo</th></tr>
+      <tr><td class="c">1</td><td class="mono">δ(q0, 1)</td><td class="mono">q2</td></tr>
+      <tr><td class="c">2</td><td class="mono">δ(q2, .)</td><td class="mono">q3</td></tr>
+      <tr><td class="c">3</td><td class="mono">δ(q3, 2)</td><td class="mono">q4</td></tr>
+      <tr><td class="c">4</td><td class="mono">δ(q4, .)</td><td class="mono">q_erro</td></tr>
+      <tr><td class="c">5</td><td class="mono">δ(q_erro, 3)</td><td class="mono">q_erro</td></tr>
+    </table>
+    <p>Fim da cadeia em q_erro ∉ F: <span class="nao">rejeitada</span>. O segundo ponto não tem transição válida a partir de q4.</p>
+  </div>
+</div>
+
+</body>
+</html>

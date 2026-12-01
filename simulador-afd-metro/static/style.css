@@ -771,6 +771,12 @@ kbd {
   color: var(--text);
 }
 
+.er-formula {
+  margin: 4px 0 6px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
 .tupla {
   display: grid;
   grid-template-columns: 34px 1fr;

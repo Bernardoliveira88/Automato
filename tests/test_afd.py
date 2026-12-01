@@ -114,4 +114,4 @@ def test_script_funciona_com_saida_redirecionada_nao_utf8():
         timeout=60,
     )
     assert processo.returncode == 0, processo.stderr.decode("utf-8", "replace")
-    assert "Resumo: 18/18 casos aprovados." in processo.stdout.decode("utf-8")
+    assert "Resumo: 20/20 casos aprovados." in processo.stdout.decode("utf-8")

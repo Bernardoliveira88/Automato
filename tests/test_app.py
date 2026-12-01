@@ -68,7 +68,7 @@ def test_simular_rejeita_cadeia_acima_do_limite(cliente):
 
 def test_bateria_de_testes(cliente):
     dados = cliente.get("/api/testes").get_json()
-    assert dados["total"] == 18
+    assert dados["total"] == 20
     assert dados["aprovados"] == dados["total"]
 
     so_fase1 = cliente.get("/api/testes?extras=0").get_json()

@@ -314,6 +314,8 @@ CASOS_TESTE_EXTRAS: list[tuple[str, bool, str]] = [
     ("--5", False, "Sinal duplicado"),
     ("-12.345", True, "Exemplo da fita (Fase 1)"),
     ("-12a", False, "Símbolo fora do alfabeto Σ"),
+    ("12a", False, "Letra fora de Σ (exemplo do professor)"),
+    ("3,14", False, "Vírgula fora de Σ (exemplo do professor)"),
     ("4+2", False, "Sinal após dígito"),
 ]
 
