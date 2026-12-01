@@ -18,35 +18,47 @@
     4: { label: "3.5×", stepMs: 200, animMs: 130, anim3dMs: 480 },
   };
 
+  const CATEGORIA_CURTA = { sinal: "sinal", digito: "dígito", ponto: "ponto", fora: "∉ Σ" };
+  const COR_TIPO = {
+    inicio: "var(--st-start)",
+    passagem: "var(--st-pass)",
+    final: "var(--st-final)",
+    erro: "var(--st-erro)",
+  };
+
   const els = {
     input: document.getElementById("cadeia-input"),
     btnPlay: document.getElementById("btn-play"),
+    btnPlayLabel: document.querySelector("#btn-play .btn-label"),
     btnPrev: document.getElementById("btn-prev"),
     btnNext: document.getElementById("btn-next"),
     btnInstant: document.getElementById("btn-instant"),
     btnReset: document.getElementById("btn-reset"),
     speedRange: document.getElementById("speed-range"),
     speedLabel: document.getElementById("speed-label"),
-    presetChips: document.getElementById("preset-chips"),
     tapeContainer: document.getElementById("tape-container"),
     tapeProgress: document.getElementById("tape-progress"),
-    statusPill: document.getElementById("station-status-pill"),
+    deltaCaption: document.getElementById("delta-caption"),
     train: document.getElementById("metro-train"),
-    verdictBanner: document.getElementById("verdict-banner"),
+    verdict: document.getElementById("verdict-banner"),
     verdictTitle: document.getElementById("verdict-title"),
     verdictDetail: document.getElementById("verdict-detail"),
+    verdictStamp: document.getElementById("verdict-stamp"),
+    stampWord: document.querySelector("#verdict-stamp .stamp-word"),
+    stampState: document.querySelector("#verdict-stamp .stamp-state"),
     narratorList: document.getElementById("narrator-list"),
     deltaBody: document.querySelector("#delta-table tbody"),
     testsBody: document.querySelector("#tests-table tbody"),
     testsSummary: document.getElementById("tests-summary"),
     btnRunTests: document.getElementById("btn-run-tests"),
-    btnToggleFormal: document.getElementById("btn-toggle-formal"),
-    formalPanel: document.getElementById("formal-panel"),
-    stationInfoBadge: document.getElementById("station-info-badge"),
-    tabBtnDelta: document.getElementById("tab-btn-delta"),
-    tabBtnTests: document.getElementById("tab-btn-tests"),
-    tabDelta: document.getElementById("tab-delta"),
-    tabTests: document.getElementById("tab-tests"),
+    btnCasos: document.getElementById("btn-casos"),
+    casosPopover: document.getElementById("casos-popover"),
+    casosAceitas: document.getElementById("casos-aceitas"),
+    casosRejeitadas: document.getElementById("casos-rejeitadas"),
+    btnEstudo: document.getElementById("btn-estudo"),
+    btnEstudoClose: document.getElementById("btn-estudo-close"),
+    drawer: document.getElementById("estudo"),
+    stationToast: document.getElementById("station-toast"),
     stage: document.getElementById("stage"),
     stage3d: document.getElementById("stage-3d"),
     stageLoading: document.getElementById("stage-loading"),
@@ -65,17 +77,58 @@
   let trainAnimFrame = null;
   let inputTimer = null; // debounce da digitação
   let requestSeq = 0; // descarta respostas de requisições antigas que chegam fora de ordem
+  let revealTimer = null; // veredito só aparece quando o trem chega à última estação
+  let stampHideTimer = null;
+  let toastTimer = null;
 
   let metro = null; // maquete 3D (static/js/metro3d.js); null se WebGL indisponível
   let viewMode = "3d";
   let lastAnimMs = 0; // duração da última viagem do trem na maquete
 
   const INPUT_DEBOUNCE_MS = 150;
-  // Extras da bateria de testes exibidos como chips (os dados vêm de CASOS_TESTE_EXTRAS no servidor)
-  const EXTRAS_EM_DESTAQUE = ["-12.345", "", "-12a"];
+  const STAMP_VISIVEL_MS = 3200;
+  const TOAST_VISIVEL_MS = 6000;
+
+  // ── Utilitários de DOM ────────────────────────────────────────────────────
+  // Todo texto vindo da cadeia digitada entra por textContent (nunca innerHTML).
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined && text !== null) node.textContent = text;
+    return node;
+  }
+
+  function tipoEstado(estado) {
+    const meta = formalDef.estacoes[estado];
+    if (meta.erro) return "erro";
+    if (meta.final) return "final";
+    if (estado === formalDef.estado_inicial) return "inicio";
+    return "passagem";
+  }
+
+  // Estado com a bolinha da cor do seu papel (azul, âmbar, verde, vermelho)
+  function stToken(estado) {
+    const span = el("span", "st", estado);
+    span.dataset.tipo = tipoEstado(estado);
+    return span;
+  }
+
+  function exibirSimbolo(simbolo) {
+    return simbolo === " " ? "␣" : simbolo;
+  }
+
+  function rotuloCadeia(cadeia) {
+    return cadeia === "" ? "ε" : cadeia;
+  }
 
   function getSpeedConfig() {
     return SPEED_MAP[els.speedRange.value] || SPEED_MAP[2];
+  }
+
+  function setPlayingUi(playing) {
+    els.btnPlay.classList.toggle("is-playing", playing);
+    els.btnPlayLabel.textContent = playing ? "Pausar" : "Executar";
   }
 
   function stopPlayback() {
@@ -84,20 +137,19 @@
       clearTimeout(playTimer);
       playTimer = null;
     }
-    els.btnPlay.textContent = "▶ Executar";
+    setPlayingUi(false);
   }
 
-  // Rola apenas o contêiner (lista do diário ou fita) até o item, sem mover a página.
-  // `scrollIntoView` rolaria também a janela e tiraria a fita e os controles de vista.
+  // Rola apenas o contêiner (percurso ou diário) até o item, sem mover a página.
   function scrollWithinContainer(container, item, axis) {
     const box = container.getBoundingClientRect();
     const target = item.getBoundingClientRect();
     if (axis === "x") {
       const delta =
         target.left < box.left
-          ? target.left - box.left
+          ? target.left - box.left - 24
           : target.right > box.right
-            ? target.right - box.right
+            ? target.right - box.right + 24
             : 0;
       if (delta) container.scrollBy({ left: delta, behavior: "smooth" });
       return;
@@ -110,6 +162,8 @@
           : 0;
     if (delta) container.scrollBy({ top: delta, behavior: "smooth" });
   }
+
+  // ── Diagrama 2D ───────────────────────────────────────────────────────────
 
   function setTrainPosition(x, y) {
     els.train.setAttribute("transform", `translate(${x.toFixed(1)}, ${y.toFixed(1)})`);
@@ -132,9 +186,7 @@
     const startTime = performance.now();
 
     function frame(now) {
-      const elapsed = now - startTime;
-      const t = Math.min(1, elapsed / durationMs);
-      // Easing suave cúbico
+      const t = Math.min(1, (now - startTime) / durationMs);
       const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
       const point = edgeEl.getPointAtLength(eased * totalLen);
       setTrainPosition(point.x, point.y);
@@ -150,6 +202,54 @@
 
     trainAnimFrame = requestAnimationFrame(frame);
   }
+
+  function clearSvgHighlights() {
+    document.querySelectorAll(".station-node").forEach((node) => {
+      node.classList.remove("node-active", "node-accepted", "node-rejected");
+    });
+    document.querySelectorAll(".track-main, .track-error").forEach((edge) => {
+      edge.classList.remove("track-active", "track-active-error");
+    });
+    document.querySelectorAll(".edge-badge").forEach((badge) => {
+      badge.classList.remove("badge-active");
+    });
+    els.train.classList.remove("train-error", "train-accept");
+  }
+
+  function updateSvg(animateMove, activeState, atEnd) {
+    clearSvgHighlights();
+
+    if (animateMove && currentStep > 0) {
+      const lastPasso = simData.passos[currentStep - 1];
+      animateTrainAlongEdge(lastPasso.estado_origem, lastPasso.estado_destino, getSpeedConfig().animMs);
+    } else {
+      const coords = STATION_COORDS[activeState];
+      setTrainPosition(coords.x, coords.y);
+    }
+
+    if (currentStep > 0) {
+      const lastPasso = simData.passos[currentStep - 1];
+      const edgeId = `edge-${lastPasso.estado_origem}-${lastPasso.estado_destino}`;
+      const edgeEl = document.getElementById(edgeId);
+      if (edgeEl) edgeEl.classList.add(lastPasso.destino_erro ? "track-active-error" : "track-active");
+      const badgeEl = document.querySelector(`.edge-badge[data-edge="${edgeId}"]`);
+      if (badgeEl) badgeEl.classList.add("badge-active");
+    }
+
+    const nodeEl = document.getElementById(`node-${activeState}`);
+    if (nodeEl) {
+      if (atEnd) nodeEl.classList.add(simData.aceita ? "node-accepted" : "node-rejected");
+      else nodeEl.classList.add("node-active");
+    }
+
+    if (activeState === formalDef.estado_erro || (atEnd && !simData.aceita)) {
+      els.train.classList.add("train-error");
+    } else if (formalDef.estacoes[activeState].final) {
+      els.train.classList.add("train-accept");
+    }
+  }
+
+  // ── Servidor ──────────────────────────────────────────────────────────────
 
   async function fetchSimulation(cadeia) {
     const resp = await fetch("/api/simular", {
@@ -167,9 +267,10 @@
   function showError(err) {
     console.error(err);
     stopPlayback();
-    els.verdictBanner.className = "verdict-banner verdict-reject";
-    els.verdictBanner.querySelector(".verdict-icon").textContent = "⚠";
-    els.verdictTitle.textContent = "Erro ao consultar o servidor Flask";
+    clearTimeout(revealTimer);
+    hideStamp();
+    els.verdict.className = "verdict is-error";
+    els.verdictTitle.textContent = "Erro no servidor";
     els.verdictDetail.textContent = err.message;
   }
 
@@ -186,8 +287,8 @@
 
     simData = data;
     currentStep = 0;
-    highlightActiveChip(cadeia);
-    updateVisualState(false);
+    highlightActiveCaso(cadeia);
+    updateVisualState(false, { silent: true });
     return true;
   }
 
@@ -197,83 +298,123 @@
     return loadSimulationForInput();
   }
 
-  function highlightActiveChip(cadeia) {
-    document.querySelectorAll(".preset-chip").forEach((chip) => {
-      chip.classList.toggle("active-chip", chip.dataset.cadeia === cadeia);
-    });
+  // ── Percurso: a fita lida como uma linha de metrô ─────────────────────────
+  // Cada símbolo é um trecho de trilho; cada estado visitado é uma estação.
+  // Estações ainda não alcançadas ficam vazias: o caminho só aparece conforme o trem anda.
+
+  function railDoPasso(idx) {
+    if (idx >= currentStep) return "pending";
+    return simData.passos[idx].destino_erro ? "erro" : "done";
   }
 
-  function renderTape() {
-    els.tapeContainer.innerHTML = "";
+  function criarParada(estado, idx, n) {
+    const stop = el("div", "stop");
+    stop.dataset.tipo = tipoEstado(estado);
+    stop.dataset.in = idx === 0 ? "none" : railDoPasso(idx - 1);
+    stop.dataset.out = idx >= n ? "none" : railDoPasso(idx);
+    if (idx <= currentStep) stop.classList.add("is-reached");
+    if (idx === currentStep) stop.classList.add("is-current");
+    stop.append(el("span", "stop-dot"), el("span", "stop-name", estado));
+    return stop;
+  }
+
+  function criarTrecho(passo, idx) {
+    const hop = el("div", "hop");
+    hop.dataset.rail = railDoPasso(idx);
+    if (idx < currentStep) hop.classList.add("is-done");
+    if (idx === currentStep - 1) hop.classList.add("is-last");
+    if (idx === currentStep) hop.classList.add("is-next");
+    if (passo.chave_tabela === "fora") hop.classList.add("is-fora");
+    hop.title = `${idx + 1}º símbolo: ${passo.categoria_rotulo}`;
+    hop.append(
+      el("span", "hop-sym", exibirSimbolo(passo.simbolo)),
+      el("span", "hop-cat", CATEGORIA_CURTA[passo.chave_tabela])
+    );
+    return hop;
+  }
+
+  function renderTrace() {
+    const trace = els.tapeContainer;
+    trace.replaceChildren();
     if (!simData) return;
 
-    if (simData.vazia) {
-      const emptyEl = document.createElement("div");
-      emptyEl.className = "tape-empty-badge";
-      emptyEl.textContent = "ε (cadeia vazia — 0 símbolos)";
-      els.tapeContainer.appendChild(emptyEl);
-      els.tapeProgress.textContent = "Passo 0 / 0";
-      return;
-    }
-
+    const n = simData.comprimento;
+    trace.appendChild(criarParada(simData.caminho_estados[0], 0, n));
     simData.passos.forEach((passo, idx) => {
-      const cell = document.createElement("div");
-      cell.className = "tape-cell";
-      if (idx < currentStep) {
-        cell.classList.add(passo.destino_erro ? "cell-error" : "cell-done");
-      } else if (idx === currentStep && currentStep < simData.comprimento) {
-        cell.classList.add("cell-active");
-      }
-
-      const idxSpan = document.createElement("span");
-      idxSpan.className = "cell-idx";
-      idxSpan.textContent = `[${idx}]`;
-
-      const charSpan = document.createElement("span");
-      charSpan.className = "cell-char";
-      charSpan.textContent = passo.simbolo === " " ? "␣" : passo.simbolo;
-
-      const catSpan = document.createElement("span");
-      catSpan.className = "cell-cat";
-      catSpan.textContent = passo.categoria || "∉ Σ";
-
-      cell.append(idxSpan, charSpan, catSpan);
-      els.tapeContainer.appendChild(cell);
+      trace.appendChild(criarTrecho(passo, idx));
+      trace.appendChild(criarParada(passo.estado_destino, idx + 1, n));
     });
 
-    els.tapeProgress.textContent = `Passo ${currentStep} / ${simData.comprimento}`;
+    if (simData.vazia) {
+      trace.appendChild(el("span", "trace-empty", "ε: fita vazia, o trem não sai de q0"));
+    }
+
+    els.tapeProgress.textContent = `passo ${currentStep} de ${n}`;
 
     // Mantém a cabeça de leitura visível em cadeias longas
-    const activeCell =
-      els.tapeContainer.querySelector(".cell-active") ||
-      els.tapeContainer.lastElementChild;
-    if (activeCell && currentStep > 0) {
-      scrollWithinContainer(els.tapeContainer, activeCell, "x");
+    const foco = trace.querySelector(".hop.is-next") || trace.querySelector(".stop.is-current");
+    if (foco && currentStep > 0) scrollWithinContainer(trace, foco, "x");
+    else trace.scrollLeft = 0;
+  }
+
+  function renderDeltaCaption() {
+    const cap = els.deltaCaption;
+    cap.replaceChildren();
+    if (!simData) return;
+
+    const n = simData.comprimento;
+    const atEnd = currentStep === n;
+
+    if (currentStep === 0) {
+      const formula = el("span", "formula");
+      formula.appendChild(stToken(simData.caminho_estados[0]));
+      cap.appendChild(formula);
+      cap.appendChild(
+        el(
+          "span",
+          "caption-note",
+          simData.vazia ? "nenhum símbolo para ler" : `estado inicial · próximo símbolo: '${exibirSimbolo(simData.passos[0].simbolo)}'`
+        )
+      );
     } else {
-      els.tapeContainer.scrollLeft = 0;
+      const passo = simData.passos[currentStep - 1];
+      const formula = el("span", "formula");
+      formula.append(
+        "δ(",
+        stToken(passo.estado_origem),
+        ", ",
+        el("span", "sym", `'${exibirSimbolo(passo.simbolo)}'`),
+        ") = ",
+        stToken(passo.estado_destino)
+      );
+      cap.append(formula, el("span", "caption-note", passo.categoria_rotulo));
+    }
+
+    if (atEnd) {
+      const final = simData.estado_final;
+      const fim = el(
+        "span",
+        `caption-end ${simData.aceita ? "is-accept" : "is-reject"}`,
+        `fim da fita: ${final} ${simData.aceita ? "∈" : "∉"} F`
+      );
+      cap.appendChild(fim);
     }
   }
 
   function renderNarrator() {
-    els.narratorList.innerHTML = "";
+    els.narratorList.replaceChildren();
     if (!simData) return;
 
     if (simData.vazia) {
-      const li = document.createElement("li");
-      li.className = "narrator-item step-current step-err";
-      li.textContent = "Cadeia vazia (ε): nenhum símbolo na fita; o trem permanece em q0 (Estação Partida).";
-      els.narratorList.appendChild(li);
+      els.narratorList.appendChild(
+        el("li", "narrator-item step-current step-err", "Cadeia vazia (ε): nenhum símbolo na fita; o trem permanece em q0.")
+      );
       return;
     }
 
     simData.passos.forEach((passo, idx) => {
-      const li = document.createElement("li");
-      li.className = "narrator-item " + (passo.destino_erro ? "step-err" : "step-ok");
-      if (idx + 1 === currentStep) {
-        li.classList.add("step-current");
-      }
-      li.textContent = passo.narracao;
-      li.title = "Clique para ir para este passo";
+      const li = el("li", `narrator-item ${passo.destino_erro ? "step-err" : "step-ok"}`, passo.narracao);
+      if (idx + 1 === currentStep) li.classList.add("step-current");
       li.addEventListener("click", () => {
         stopPlayback();
         const prevStep = currentStep;
@@ -284,136 +425,117 @@
     });
 
     const activeItem = els.narratorList.querySelector(".step-current");
-    if (activeItem) {
-      scrollWithinContainer(els.narratorList, activeItem, "y");
-    }
-  }
-
-  function clearSvgHighlights() {
-    document.querySelectorAll(".station-node").forEach((node) => {
-      node.classList.remove("node-active", "node-accepted", "node-rejected");
-    });
-    document.querySelectorAll(".track-main, .track-error").forEach((edge) => {
-      edge.classList.remove("track-active", "track-active-error");
-    });
-    document.querySelectorAll(".edge-badge").forEach((badge) => {
-      badge.classList.remove("badge-active");
-    });
-    els.train.classList.remove("train-error", "train-accept");
+    if (activeItem && !els.drawer.hidden) scrollWithinContainer(els.narratorList, activeItem, "y");
   }
 
   function highlightDeltaTable(activeState, activeColKey) {
-    document.querySelectorAll("#delta-table tbody tr").forEach((tr) => {
+    els.deltaBody.querySelectorAll("tr").forEach((tr) => {
       tr.classList.toggle("delta-row-active", tr.dataset.state === activeState);
     });
-    document.querySelectorAll("#delta-table tbody td").forEach((td) => {
-      const match =
-        activeState &&
-        activeColKey &&
-        td.dataset.state === activeState &&
-        td.dataset.col === activeColKey;
+    els.deltaBody.querySelectorAll("td").forEach((td) => {
+      const match = activeColKey && td.dataset.state === activeState && td.dataset.col === activeColKey;
       td.classList.toggle("delta-cell-active", Boolean(match));
     });
   }
 
-  function updateVisualState(animateMove) {
-    if (!simData || !formalDef) return;
+  // ── Veredito ──────────────────────────────────────────────────────────────
 
-    clearSvgHighlights();
-    renderTape();
-    renderNarrator();
+  // Tira o prefixo "Cadeia ACEITA: " do motivo do servidor (o título já diz isso)
+  function motivoSemPrefixo(motivo) {
+    const i = motivo.indexOf(": ");
+    if (i < 0 || i > 20) return motivo;
+    const resto = motivo.slice(i + 2);
+    return resto.charAt(0).toUpperCase() + resto.slice(1);
+  }
 
-    const activeState = simData.caminho_estados[currentStep] || "q0";
-    const stationMeta = formalDef.estacoes[activeState];
-    const atEnd = currentStep === simData.comprimento;
+  function renderVerdict(fase) {
+    const activeState = simData.caminho_estados[currentStep];
+    const meta = formalDef.estacoes[activeState];
+    let classe = "is-idle";
+    let titulo = "Pronto";
+    let detalhe = `Trem parado em ${activeState}. Executar lê a fita símbolo a símbolo.`;
 
-    // Atualiza posição do trem
-    if (animateMove && currentStep > 0) {
-      const lastPasso = simData.passos[currentStep - 1];
-      animateTrainAlongEdge(
-        lastPasso.estado_origem,
-        lastPasso.estado_destino,
-        getSpeedConfig().animMs
-      );
-    } else {
-      const coords = STATION_COORDS[activeState];
-      setTrainPosition(coords.x, coords.y);
+    if (fase === "fim") {
+      classe = simData.aceita ? "is-accept" : "is-reject";
+      titulo = simData.aceita ? "Aceita" : "Rejeitada";
+      detalhe = motivoSemPrefixo(simData.motivo);
+    } else if (fase === "chegando") {
+      classe = "is-running";
+      titulo = "Em viagem";
+      detalhe = `Último símbolo lido. Chegando a ${activeState} (${meta.nome})…`;
+    } else if (currentStep > 0) {
+      classe = "is-running";
+      titulo = "Em viagem";
+      detalhe = `${activeState} · ${meta.nome}`;
     }
 
-    // Destaca trilha da transição recém-executada
+    els.verdict.className = `verdict ${classe}`;
+    els.verdictTitle.textContent = titulo;
+    els.verdictDetail.textContent = detalhe;
+  }
+
+  function hideStamp() {
+    clearTimeout(stampHideTimer);
+    els.verdictStamp.classList.remove("show");
+  }
+
+  function showStamp() {
+    const final = simData.estado_final;
+    const meta = formalDef.estacoes[final];
+    els.verdictStamp.className = `verdict-stamp ${simData.aceita ? "aceita" : "rejeitada"}`;
+    els.stampWord.textContent = simData.aceita ? "Aceita" : "Rejeitada";
+    els.stampState.textContent = `${final} · ${meta.nome} ${simData.aceita ? "∈" : "∉"} F`;
+    void els.verdictStamp.offsetWidth; // reinicia a transição de entrada
+    els.verdictStamp.classList.add("show");
+    clearTimeout(stampHideTimer);
+    stampHideTimer = setTimeout(hideStamp, STAMP_VISIVEL_MS);
+  }
+
+  // ── Estado visual de um passo ─────────────────────────────────────────────
+  // `silent`: cadeia recém-carregada (sem carimbo de veredito na tela)
+
+  function updateVisualState(animateMove, { silent = false } = {}) {
+    if (!simData || !formalDef) return;
+
+    const activeState = simData.caminho_estados[currentStep] || formalDef.estado_inicial;
+    const atEnd = currentStep === simData.comprimento;
+
+    renderTrace();
+    renderDeltaCaption();
+    renderNarrator();
+    updateSvg(animateMove, activeState, atEnd);
+
     if (currentStep > 0) {
       const lastPasso = simData.passos[currentStep - 1];
-      const edgeId = `edge-${lastPasso.estado_origem}-${lastPasso.estado_destino}`;
-      const edgeEl = document.getElementById(edgeId);
-      if (edgeEl) {
-        edgeEl.classList.add(
-          lastPasso.destino_erro ? "track-active-error" : "track-active"
-        );
-      }
-      const badgeEl = document.querySelector(`.edge-badge[data-edge="${edgeId}"]`);
-      if (badgeEl) {
-        badgeEl.classList.add("badge-active");
-      }
       highlightDeltaTable(lastPasso.estado_origem, lastPasso.chave_tabela);
     } else {
       highlightDeltaTable(activeState, null);
     }
 
-    // Destaca estação atual
-    const nodeEl = document.getElementById(`node-${activeState}`);
-    if (nodeEl) {
-      if (atEnd) {
-        nodeEl.classList.add(simData.aceita ? "node-accepted" : "node-rejected");
-      } else {
-        nodeEl.classList.add("node-active");
-      }
-    }
-
-    // Cor do trem e pílula de status da estação
-    els.statusPill.className = "station-status-pill";
-    if (activeState === "q_erro" || (atEnd && !simData.aceita)) {
-      els.train.classList.add("train-error");
-      els.statusPill.classList.add("status-error");
-    } else if (stationMeta.final) {
-      els.train.classList.add("train-accept");
-      els.statusPill.classList.add("status-accept");
-    } else {
-      els.statusPill.classList.add("status-transit");
-    }
-    els.statusPill.textContent = `${activeState} · ${stationMeta.nome} · ${stationMeta.portas}`;
-
-    // Atualiza banner de veredito
-    els.verdictBanner.className = "verdict-banner";
-    if (atEnd && (simData.comprimento > 0 || simData.vazia)) {
-      if (simData.aceita) {
-        els.verdictBanner.classList.add("verdict-accept");
-        els.verdictBanner.querySelector(".verdict-icon").textContent = "✔";
-        els.verdictTitle.textContent = `ACEITA em ${simData.estado_final} (${stationMeta.nome})`;
-      } else {
-        els.verdictBanner.classList.add("verdict-reject");
-        els.verdictBanner.querySelector(".verdict-icon").textContent = "✘";
-        els.verdictTitle.textContent = `REJEITADA em ${simData.estado_final} (${stationMeta.nome})`;
-      }
-      els.verdictDetail.textContent = simData.motivo;
-    } else if (currentStep === 0) {
-      els.verdictBanner.classList.add("verdict-idle");
-      els.verdictBanner.querySelector(".verdict-icon").textContent = "🚇";
-      els.verdictTitle.textContent = "Trem estacionado em q0 (Estação Partida)";
-      els.verdictDetail.textContent =
-        "Clique em Executar ou Próximo para iniciar a leitura da fita.";
-    } else {
-      const passo = simData.passos[currentStep - 1];
-      els.verdictBanner.classList.add("verdict-running");
-      els.verdictBanner.querySelector(".verdict-icon").textContent = "🚆";
-      els.verdictTitle.textContent = `Em trânsito — ${stationMeta.nome} (${activeState})`;
-      els.verdictDetail.textContent = passo.narracao;
-    }
-
-    // Estado dos botões de navegação
     els.btnPrev.disabled = currentStep === 0;
     els.btnNext.disabled = currentStep >= simData.comprimento;
 
     updateMetro(animateMove);
+
+    clearTimeout(revealTimer);
+    hideStamp();
+    if (!atEnd) {
+      renderVerdict("passo");
+      return;
+    }
+
+    // O veredito espera o trem chegar à última estação
+    const chegada = animateMove ? (is3dActive() ? lastAnimMs : getSpeedConfig().animMs) : 0;
+    const revelar = () => {
+      renderVerdict("fim");
+      if (!silent) showStamp();
+    };
+    if (chegada > 0) {
+      renderVerdict("chegando");
+      revealTimer = setTimeout(revelar, chegada);
+    } else {
+      revelar();
+    }
   }
 
   // Maquete 3D: anima o trem pela mesma transição δ que o servidor calculou.
@@ -422,7 +544,7 @@
     lastAnimMs = 0;
     if (!metro || !simData) return;
     lastAnimMs = metro.update({
-      state: simData.caminho_estados[currentStep] || "q0",
+      state: simData.caminho_estados[currentStep] || formalDef.estado_inicial,
       passo: currentStep > 0 ? simData.passos[currentStep - 1] : null,
       animate: Boolean(animateMove && currentStep > 0 && is3dActive()),
       atEnd: currentStep === simData.comprimento,
@@ -472,19 +594,19 @@
 
     if (!(await ensureSimulation())) return;
 
-    if (currentStep >= simData.comprimento) {
-      currentStep = 0;
-      updateVisualState(false);
-    }
-
     if (simData.vazia) {
       updateVisualState(false);
       return;
     }
 
+    if (currentStep >= simData.comprimento) {
+      currentStep = 0;
+      updateVisualState(false, { silent: true });
+    }
+
     isPlaying = true;
-    els.btnPlay.textContent = "⏸ Pausar";
-    // Avança primeiro passo imediatamente para resposta ágil
+    setPlayingUi(true);
+    // Avança o primeiro passo imediatamente para resposta ágil
     currentStep += 1;
     updateVisualState(true);
     if (currentStep < simData.comprimento) {
@@ -494,38 +616,25 @@
     }
   }
 
+  // ── Painel de estudo ──────────────────────────────────────────────────────
+
   function renderDeltaTable() {
-    if (!formalDef) return;
-    els.deltaBody.innerHTML = "";
+    els.deltaBody.replaceChildren();
     const cols = ["sinal", "digito", "ponto", "fora"];
 
     formalDef.estados.forEach((estado) => {
-      const tr = document.createElement("tr");
+      const tr = el("tr");
       tr.dataset.state = estado;
-      const meta = formalDef.estacoes[estado];
-
-      const tdState = document.createElement("td");
-      const badge = document.createElement("span");
-      badge.className = "state-pill";
-      if (meta.final) badge.classList.add("is-final");
-      if (meta.erro) badge.classList.add("is-erro");
-      badge.textContent = meta.final ? `${estado} ★` : estado;
-      badge.title = meta.nome;
-      tdState.appendChild(badge);
+      const tdState = el("td");
+      tdState.title = formalDef.estacoes[estado].nome;
+      tdState.appendChild(stToken(estado));
       tr.appendChild(tdState);
 
       cols.forEach((col) => {
-        const td = document.createElement("td");
+        const td = el("td");
         td.dataset.state = estado;
         td.dataset.col = col;
-        const dest = formalDef.transicoes[estado][col];
-        const destMeta = formalDef.estacoes[dest];
-        const pill = document.createElement("span");
-        pill.className = "state-pill";
-        if (destMeta.final) pill.classList.add("is-final");
-        if (destMeta.erro) pill.classList.add("is-erro");
-        pill.textContent = dest;
-        td.appendChild(pill);
+        td.appendChild(stToken(formalDef.transicoes[estado][col]));
         tr.appendChild(td);
       });
 
@@ -533,36 +642,34 @@
     });
   }
 
-  function renderPresetChips() {
-    if (!formalDef) return;
-    els.presetChips.innerHTML = "";
+  function setDrawerOpen(open) {
+    els.drawer.hidden = !open;
+    els.btnEstudo.setAttribute("aria-expanded", String(open));
+    els.stage.classList.toggle("drawer-open", open);
+    if (open) {
+      const activeItem = els.narratorList.querySelector(".step-current");
+      if (activeItem) scrollWithinContainer(els.narratorList, activeItem, "y");
+    }
+  }
 
-    const extras = EXTRAS_EM_DESTAQUE.map((cadeia) =>
-      formalDef.casos_extras.find((c) => c.cadeia === cadeia)
-    ).filter(Boolean);
-    const items = [...formalDef.casos_fase1, ...extras].map((c) => ({
-      ...c,
-      label: c.cadeia === "" ? "ε (vazia)" : c.cadeia,
-    }));
-
-    items.forEach((item) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = `preset-chip ${item.esperado ? "chip-accept" : "chip-reject"}`;
-      btn.dataset.cadeia = item.cadeia;
-      btn.textContent = item.label;
-      btn.title = `${item.esperado ? "Aceita" : "Rejeitada"} — ${item.justificativa}`;
-      btn.addEventListener("click", () => {
-        els.input.value = item.cadeia;
-        loadSimulationForInput().catch(showError);
-      });
-      els.presetChips.appendChild(btn);
+  function selectDrawerTab(tabId) {
+    els.drawer.querySelectorAll(".drawer-tab").forEach((tab) => {
+      const ativa = tab.dataset.tab === tabId;
+      tab.classList.toggle("active", ativa);
+      tab.setAttribute("aria-selected", String(ativa));
     });
+    els.drawer.querySelectorAll(".drawer-panel").forEach((panel) => {
+      panel.classList.toggle("active", panel.id === tabId);
+    });
+    if (tabId === "tab-diario") {
+      const activeItem = els.narratorList.querySelector(".step-current");
+      if (activeItem) scrollWithinContainer(els.narratorList, activeItem, "y");
+    }
   }
 
   async function runServerTests() {
     els.btnRunTests.disabled = true;
-    els.testsSummary.textContent = "Executando casos de teste no servidor...";
+    els.testsSummary.textContent = "Executando no servidor…";
     try {
       const resp = await fetch("/api/testes?extras=1");
       if (!resp.ok) {
@@ -577,51 +684,92 @@
     }
   }
 
+  function statusTag(aceita) {
+    return el("span", `status-tag ${aceita ? "ok" : "bad"}`, aceita ? "Aceita" : "Rejeitada");
+  }
+
   function renderTestResults(data) {
-    els.testsSummary.textContent = `${data.aprovados}/${data.total} casos aprovados (Fase 1 + extras)`;
-    els.testsBody.innerHTML = "";
+    els.testsSummary.textContent = `${data.aprovados} de ${data.total} casos conferem`;
+    els.testsBody.replaceChildren();
 
     data.resultados.forEach((r) => {
-      const tr = document.createElement("tr");
-
-      const tdCadeia = document.createElement("td");
-      tdCadeia.textContent = r.cadeia === "" ? "ε (vazia)" : r.cadeia;
-
-      const tdEsp = document.createElement("td");
-      tdEsp.innerHTML = `<span class="status-tag ${r.esperado ? "ok" : "bad"}">${
-        r.esperado ? "Aceita" : "Rejeitada"
-      }</span>`;
-
-      const tdObt = document.createElement("td");
-      tdObt.innerHTML = `<span class="status-tag ${r.obtido ? "ok" : "bad"}">${
-        r.obtido ? "Aceita" : "Rejeitada"
-      }</span>`;
-
-      const tdFinal = document.createElement("td");
-      tdFinal.innerHTML = `<code>${r.estado_final}</code>`;
-
-      const tdAction = document.createElement("td");
-      const btn = document.createElement("button");
+      const tr = el("tr");
+      const tdCadeia = el("td", "", rotuloCadeia(r.cadeia));
+      tdCadeia.title = r.justificativa;
+      const tdEsp = el("td");
+      tdEsp.appendChild(statusTag(r.esperado));
+      const tdObt = el("td");
+      tdObt.appendChild(statusTag(r.obtido));
+      const tdFinal = el("td");
+      tdFinal.appendChild(stToken(r.estado_final));
+      const tdAction = el("td");
+      const btn = el("button", "btn-link", "Carregar");
       btn.type = "button";
-      btn.className = "btn btn-ghost btn-sm";
-      btn.textContent = "Carregar";
-      btn.addEventListener("click", () => {
-        els.input.value = r.cadeia;
-        loadSimulationForInput().catch(showError);
-      });
+      btn.addEventListener("click", () => carregarCadeia(r.cadeia));
       tdAction.appendChild(btn);
-
       tr.append(tdCadeia, tdEsp, tdObt, tdFinal, tdAction);
       els.testsBody.appendChild(tr);
     });
   }
 
-  // ── Palco: maquete 3D × diagrama, câmeras, som e modo apresentação ─────────
+  // ── Casos de teste (menu da barra superior) ───────────────────────────────
+
+  function carregarCadeia(cadeia) {
+    els.input.value = cadeia;
+    loadSimulationForInput().catch(showError);
+  }
+
+  function renderCasos() {
+    const vistos = new Set();
+    const casos = [...formalDef.casos_fase1, ...formalDef.casos_extras].filter((c) => {
+      if (vistos.has(c.cadeia)) return false;
+      vistos.add(c.cadeia);
+      return true;
+    });
+
+    els.casosAceitas.replaceChildren();
+    els.casosRejeitadas.replaceChildren();
+    casos.forEach((caso) => {
+      const btn = el("button", "caso");
+      btn.type = "button";
+      btn.dataset.cadeia = caso.cadeia;
+      btn.append(el("span", "caso-cadeia", rotuloCadeia(caso.cadeia)), el("span", "caso-motivo", caso.justificativa));
+      btn.addEventListener("click", () => {
+        setCasosOpen(false);
+        carregarCadeia(caso.cadeia);
+      });
+      const li = el("li");
+      li.appendChild(btn);
+      (caso.esperado ? els.casosAceitas : els.casosRejeitadas).appendChild(li);
+    });
+  }
+
+  function highlightActiveCaso(cadeia) {
+    els.casosPopover.querySelectorAll(".caso").forEach((btn) => {
+      btn.classList.toggle("is-active", btn.dataset.cadeia === cadeia);
+    });
+  }
+
+  function setCasosOpen(open) {
+    els.casosPopover.hidden = !open;
+    els.btnCasos.setAttribute("aria-expanded", String(open));
+  }
+
+  // ── Palco: maquete 3D × diagrama, câmeras, som e tela cheia ───────────────
+
+  function hideStationToast() {
+    clearTimeout(toastTimer);
+    els.stationToast.hidden = true;
+  }
 
   function showStationInfo(estado) {
     if (!formalDef) return;
     const meta = formalDef.estacoes[estado];
-    els.stationInfoBadge.textContent = `${estado} (${meta.nome}): ${meta.descricao}`;
+    els.stationToast.replaceChildren(el("strong", "", `${estado} · ${meta.nome}`), el("span", "", meta.descricao));
+    els.stationToast.style.setProperty("--toast-cor", COR_TIPO[tipoEstado(estado)]);
+    els.stationToast.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(hideStationToast, TOAST_VISIVEL_MS);
   }
 
   function setViewMode(mode) {
@@ -647,8 +795,9 @@
 
   function updateSoundButton() {
     const muted = !metro || metro.muted;
-    els.btnSound.textContent = muted ? "🔇 Mudo" : "🔊 Som";
+    els.btnSound.classList.toggle("is-alt", muted);
     els.btnSound.setAttribute("aria-pressed", String(!muted));
+    els.btnSound.title = muted ? "Som desligado (M)" : "Som ligado (M)";
   }
 
   function unlockAudio() {
@@ -657,7 +806,8 @@
 
   function setPresentation(on) {
     document.body.classList.toggle("apresentacao", on);
-    els.btnFullscreen.textContent = on ? "✕ Sair" : "⛶ Apresentar";
+    els.btnFullscreen.classList.toggle("is-alt", on);
+    els.btnFullscreen.title = on ? "Sair da tela cheia (F)" : "Tela cheia (F)";
   }
 
   function toggleFullscreen() {
@@ -685,6 +835,11 @@
   }
 
   function onShortcut(e) {
+    if (e.key === "Escape") {
+      if (!els.casosPopover.hidden) setCasosOpen(false);
+      else if (!els.drawer.hidden) setDrawerOpen(false);
+      return;
+    }
     if (e.ctrlKey || e.metaKey || e.altKey || isTypingTarget(e.target)) return;
     const cameras = { 1: "seguir", 2: "geral", 3: "cabine" };
     let handled = true;
@@ -726,6 +881,11 @@
     els.btnFullscreen.addEventListener("click", toggleFullscreen);
     document.addEventListener("fullscreenchange", () => {
       setPresentation(Boolean(document.fullscreenElement));
+    });
+
+    els.stationToast.addEventListener("click", hideStationToast);
+    document.querySelectorAll(".station-node").forEach((node) => {
+      node.addEventListener("click", () => showStationInfo(node.dataset.state));
     });
 
     document.addEventListener("keydown", onShortcut);
@@ -816,6 +976,7 @@
     els.input.addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
         e.preventDefault();
+        unlockAudio();
         startPlay().catch(showError);
       }
     });
@@ -824,29 +985,20 @@
       els.speedLabel.textContent = getSpeedConfig().label;
     });
 
-    els.btnToggleFormal.addEventListener("click", () => {
-      els.formalPanel.classList.toggle("hidden");
+    els.btnCasos.addEventListener("click", () => setCasosOpen(els.casosPopover.hidden));
+    document.addEventListener("click", (e) => {
+      if (!els.casosPopover.hidden && !els.btnCasos.parentElement.contains(e.target)) {
+        setCasosOpen(false);
+      }
     });
 
-    els.tabBtnDelta.addEventListener("click", () => {
-      els.tabBtnDelta.classList.add("active");
-      els.tabBtnTests.classList.remove("active");
-      els.tabDelta.classList.add("active");
-      els.tabTests.classList.remove("active");
-    });
-
-    els.tabBtnTests.addEventListener("click", () => {
-      els.tabBtnTests.classList.add("active");
-      els.tabBtnDelta.classList.remove("active");
-      els.tabTests.classList.add("active");
-      els.tabDelta.classList.remove("active");
+    els.btnEstudo.addEventListener("click", () => setDrawerOpen(els.drawer.hidden));
+    els.btnEstudoClose.addEventListener("click", () => setDrawerOpen(false));
+    els.drawer.querySelectorAll(".drawer-tab").forEach((tab) => {
+      tab.addEventListener("click", () => selectDrawerTab(tab.dataset.tab));
     });
 
     els.btnRunTests.addEventListener("click", runServerTests);
-
-    document.querySelectorAll(".station-node").forEach((node) => {
-      node.addEventListener("click", () => showStationInfo(node.dataset.state));
-    });
   }
 
   async function init() {
@@ -859,7 +1011,7 @@
     formalDef = await resp.json();
     els.input.maxLength = formalDef.tamanho_maximo_cadeia;
     renderDeltaTable();
-    renderPresetChips();
+    renderCasos();
     const metroPronto = initMetro3D();
     await loadSimulationForInput();
     await metroPronto;

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Linha Decimal — Simulador Visual de AFD (Metrô)</title>
+  <title>Linha Decimal — Simulador de AFD</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
   <!-- Three.js servido localmente: a maquete funciona sem internet na apresentação -->
   <script type="importmap">
@@ -16,69 +16,78 @@
   </script>
 </head>
 <body data-metro3d-src="{{ url_for('static', filename='js/metro3d.js') }}">
-  <div class="app-shell">
-    <!-- Cabeçalho estilo sinalização de metrô -->
-    <header class="metro-header">
-      <div class="header-brand">
-        <div class="line-badge" aria-label="Linha Decimal">
-          <span class="line-code">L·DEC</span>
-        </div>
-        <div>
-          <h1>Linha Decimal <span class="subtitle-sep">—</span> Simulador Visual de AFD</h1>
-          <p class="header-meta">
-            Teoria da Computação · Autômato Finito Determinístico
-            <span class="dot-sep">•</span>
-            <span>M = (Q, Σ, δ, q₀, F)</span>
-          </p>
-        </div>
-      </div>
-      <div class="header-badges">
-        <span class="rule-pill" title="Validação 100% via máquina de estados formal no servidor">
-          <span class="pulse-dot"></span>
-          Sem Regex · Sem float()/int()
-        </span>
-        <button id="btn-toggle-formal" class="btn btn-ghost" type="button">5-Tupla Formal</button>
-        <button id="btn-sound" class="btn btn-ghost" type="button" title="Liga/desliga o som (M)">🔊 Som</button>
-        <button id="btn-fullscreen" class="btn btn-ghost" type="button" title="Modo apresentação em tela cheia (F)">
-          ⛶ Apresentar
-        </button>
-      </div>
-    </header>
+  <!-- Ícones (desenhados à mão, 24×24) -->
+  <svg class="icon-sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.2v13.6L19 12z" fill="currentColor" /></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6.5" y="5" width="4" height="14" rx="1" fill="currentColor" /><rect x="13.5" y="5" width="4" height="14" rx="1" fill="currentColor" /></symbol>
+    <symbol id="i-prev" viewBox="0 0 24 24"><path d="M17.5 6v12L9 12z" fill="currentColor" /><rect x="6" y="6" width="2.2" height="12" rx="1" fill="currentColor" /></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="M6.5 6v12L15 12z" fill="currentColor" /><rect x="15.8" y="6" width="2.2" height="12" rx="1" fill="currentColor" /></symbol>
+    <symbol id="i-end" viewBox="0 0 24 24"><path d="M3.5 6v12l7-6zM10.5 6v12l7-6z" fill="currentColor" /><rect x="18.3" y="6" width="2.2" height="12" rx="1" fill="currentColor" /></symbol>
+    <symbol id="i-reset" viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /><path d="M5 3.8v4.6h4.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></symbol>
+    <symbol id="i-sound" viewBox="0 0 24 24"><path d="M3.5 9.5H7L11.5 5.5v13L7 14.5H3.5z" fill="currentColor" /><path d="M15 9a4.2 4.2 0 0 1 0 6M17.8 6.3a8 8 0 0 1 0 11.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></symbol>
+    <symbol id="i-mute" viewBox="0 0 24 24"><path d="M3.5 9.5H7L11.5 5.5v13L7 14.5H3.5z" fill="currentColor" /><path d="M15.5 9.5l5 5M20.5 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" /></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></symbol>
+    <symbol id="i-shrink" viewBox="0 0 24 24"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M3.5 5.5A1.5 1.5 0 0 1 5 4h6v15.5H5A1.5 1.5 0 0 0 3.5 21zM20.5 5.5A1.5 1.5 0 0 0 19 4h-6v15.5h6a1.5 1.5 0 0 1 1.5 1.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" /><circle cx="4.5" cy="6" r="1.4" fill="currentColor" /><circle cx="4.5" cy="12" r="1.4" fill="currentColor" /><circle cx="4.5" cy="18" r="1.4" fill="currentColor" /></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></symbol>
+  </svg>
 
-    <!-- Painel colapsável com a formalização matemática -->
-    <section id="formal-panel" class="card formal-panel hidden" aria-label="Formalização Matemática">
-      <div class="formal-grid">
-        <div class="formal-item">
-          <h3>Alfabeto (Σ)</h3>
-          <p><code>{'0','1','2','3','4','5','6','7','8','9','+','-','.'}</code></p>
-        </div>
-        <div class="formal-item">
-          <h3>Estados (Q)</h3>
-          <p><code>{'q0', 'q1', 'q2', 'q3', 'q4', 'q_erro'}</code></p>
-        </div>
-        <div class="formal-item">
-          <h3>Inicial (q₀) &amp; Finais (F)</h3>
-          <p>q₀ = <code>'q0'</code> &nbsp;|&nbsp; F = <code>{'q2', 'q4'}</code></p>
-        </div>
-        <div class="formal-item">
-          <h3>Créditos</h3>
-          <p>Prof. Me. Júlio César Andrade · Bernardo Santos Araujo &amp; Isaac Fonseca</p>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="line-bullet" aria-hidden="true">D</span>
+        <div class="brand-text">
+          <h1 class="brand-name">Linha Decimal</h1>
+          <p class="brand-sub">Autômato finito determinístico que reconhece números decimais</p>
         </div>
       </div>
-    </section>
 
-    <!-- Palco: maquete 3D (padrão) ou diagrama de estados -->
-    <section class="stage-card" aria-label="Maquete da Linha Decimal">
-      <div id="stage" class="stage view-3d">
-        <div id="stage-3d" class="stage-3d">
-          <div id="stage-loading" class="stage-loading">
-            <span class="spinner" aria-hidden="true"></span>
-            Montando a maquete 3D…
+      <nav class="topbar-actions" aria-label="Ações">
+        <div class="popover-anchor">
+          <button id="btn-casos" class="tb-btn" type="button" aria-expanded="false" aria-controls="casos-popover">
+            <svg class="icon"><use href="#i-list" /></svg>
+            <span>Casos de teste</span>
+            <svg class="icon icon-sm"><use href="#i-chevron" /></svg>
+          </button>
+          <div id="casos-popover" class="popover" hidden>
+            <div class="casos-col">
+              <h2 class="eyebrow eyebrow-final">Aceitas</h2>
+              <ul id="casos-aceitas" class="casos-list"></ul>
+            </div>
+            <div class="casos-col">
+              <h2 class="eyebrow eyebrow-erro">Rejeitadas</h2>
+              <ul id="casos-rejeitadas" class="casos-list"></ul>
+            </div>
           </div>
         </div>
+        <button id="btn-estudo" class="tb-btn" type="button" aria-expanded="false" aria-controls="estudo">
+          <svg class="icon"><use href="#i-book" /></svg>
+          <span>Estudo</span>
+        </button>
+        <span class="tb-sep" aria-hidden="true"></span>
+        <button id="btn-sound" class="tb-btn tb-icon" type="button" title="Som (M)" aria-label="Som">
+          <svg class="icon icon-on"><use href="#i-sound" /></svg>
+          <svg class="icon icon-off"><use href="#i-mute" /></svg>
+        </button>
+        <button id="btn-fullscreen" class="tb-btn tb-icon" type="button" title="Tela cheia (F)" aria-label="Tela cheia">
+          <svg class="icon icon-on"><use href="#i-expand" /></svg>
+          <svg class="icon icon-off"><use href="#i-shrink" /></svg>
+        </button>
+      </nav>
+    </header>
 
-        <div id="stage-2d" class="stage-2d">
-          <div class="svg-wrapper">
+    <main id="stage" class="stage view-3d" aria-label="Maquete da Linha Decimal">
+      <div id="stage-3d" class="stage-3d">
+        <div id="stage-loading" class="stage-loading">
+          <span class="spinner" aria-hidden="true"></span>
+          Montando a maquete…
+        </div>
+      </div>
+
+      <div id="stage-2d" class="stage-2d">
+        <div class="svg-wrapper">
             <svg
               id="metro-svg"
               viewBox="0 0 1040 430"
@@ -87,13 +96,13 @@
             >
               <defs>
                 <marker id="arrow-main" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                  <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#38bdf8" />
+                  <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#5d6876" />
                 </marker>
                 <marker id="arrow-active" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-                  <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#facc15" />
+                  <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#ffc20e" />
                 </marker>
                 <marker id="arrow-error" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                  <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#f87171" />
+                  <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#ff5a5f" />
                 </marker>
                 <filter id="glow-yellow" x="-40%" y="-40%" width="180%" height="180%">
                   <feGaussianBlur stdDeviation="4" result="blur" />
@@ -248,131 +257,104 @@
                 <line x1="-14" y1="7" x2="14" y2="7" class="train-stripe" />
               </g>
             </svg>
-          </div>
-        </div>
-
-        <!-- HUD sobre o palco -->
-        <div class="hud hud-top-left">
-          <div id="verdict-banner" class="verdict-banner verdict-idle" aria-live="polite">
-            <div class="verdict-icon">🚇</div>
-            <div>
-              <strong id="verdict-title">Trem estacionado em q₀ (Estação Partida)</strong>
-              <p id="verdict-detail">Clique em Executar ou Próximo para iniciar a leitura da fita.</p>
-            </div>
-          </div>
-          <div id="station-status-pill" class="station-status-pill status-neutral">
-            q0 · Estação Partida · Portas fechadas
-          </div>
-        </div>
-
-        <div class="hud hud-top-right">
-          <div class="segmented" role="tablist" aria-label="Visualização">
-            <button id="btn-view-3d" class="seg-btn active" type="button" role="tab" aria-selected="true">Maquete 3D</button>
-            <button id="btn-view-2d" class="seg-btn" type="button" role="tab" aria-selected="false">Diagrama</button>
-          </div>
-          <div id="camera-toggle" class="segmented" aria-label="Câmera">
-            <button class="seg-btn active" type="button" data-cam="seguir" title="Acompanhar o trem (1)">Seguir trem</button>
-            <button class="seg-btn" type="button" data-cam="geral" title="Visão geral da linha (2)">Visão geral</button>
-            <button class="seg-btn" type="button" data-cam="cabine" title="Cabine do maquinista (3)">Cabine</button>
-          </div>
-        </div>
-
-        <div class="hud hud-bottom-left stage-legend">
-          <span class="legend-item"><i class="leg-dot leg-start"></i> Inicial</span>
-          <span class="legend-item"><i class="leg-dot leg-tunnel"></i> Passagem (∉ F)</span>
-          <span class="legend-item"><i class="leg-dot leg-final"></i> Final (∈ F)</span>
-          <span class="legend-item"><i class="leg-dot leg-erro"></i> Poço q_erro</span>
-          <span class="legend-item legend-note">Símbolos fora de Σ também desviam para q_erro</span>
-        </div>
-
-        <div class="hud hud-bottom-right keys-hint" aria-hidden="true">
-          <kbd>Espaço</kbd> executar · <kbd>←</kbd><kbd>→</kbd> passos · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> câmeras · <kbd>F</kbd> tela cheia
-        </div>
-      </div>
-    </section>
-
-    <!-- Painel de entrada, presets e fita de entrada -->
-    <section class="card control-panel" aria-label="Painel de Controle e Fita de Entrada">
-      <div class="input-row">
-        <div class="input-group">
-          <label for="cadeia-input">Cadeia de Entrada na Fita</label>
-          <div class="input-with-actions">
-            <input
-              id="cadeia-input"
-              type="text"
-              value="-12.345"
-              placeholder="Digite um número decimal (ou deixe vazio para ε)..."
-              autocomplete="off"
-              spellcheck="false"
-            />
-            <button id="btn-play" class="btn btn-primary" type="button">▶ Executar</button>
-            <button id="btn-prev" class="btn btn-secondary" type="button" title="Passo anterior">◀ Anterior</button>
-            <button id="btn-next" class="btn btn-secondary" type="button" title="Próximo passo">Próximo ▶</button>
-            <button id="btn-instant" class="btn btn-outline" type="button" title="Ir direto ao resultado final">⚡ Instantâneo</button>
-            <button id="btn-reset" class="btn btn-ghost" type="button" title="Voltar o trem para q0">↺ Reiniciar</button>
-          </div>
-        </div>
-
-        <div class="speed-control">
-          <label for="speed-range">Velocidade: <strong id="speed-label">1.0×</strong></label>
-          <input id="speed-range" type="range" min="1" max="4" step="1" value="2" />
         </div>
       </div>
 
-      <div class="presets-bar">
-        <span class="presets-title">Casos rápidos:</span>
-        <div id="preset-chips" class="chips-list"></div>
+      <div class="stage-ui stage-ui-left">
+        <div class="seg" role="tablist" aria-label="Visualização">
+          <button id="btn-view-3d" class="seg-btn active" type="button" role="tab" aria-selected="true">Maquete 3D</button>
+          <button id="btn-view-2d" class="seg-btn" type="button" role="tab" aria-selected="false">Diagrama</button>
+        </div>
       </div>
 
-      <div class="tape-section">
-        <div class="tape-header">
-          <span class="tape-title">Fita de Entrada &amp; Cabeça de Leitura</span>
-          <span id="tape-progress" class="tape-progress">Passo 0 / 0</span>
+      <div class="stage-ui stage-ui-right">
+        <div id="camera-toggle" class="seg" aria-label="Câmera">
+          <button class="seg-btn active" type="button" data-cam="seguir" title="Acompanhar o trem (1)">Seguir</button>
+          <button class="seg-btn" type="button" data-cam="geral" title="Linha inteira (2)">Geral</button>
+          <button class="seg-btn" type="button" data-cam="cabine" title="Cabine do maquinista (3)">Cabine</button>
         </div>
-        <div id="tape-container" class="tape-container" aria-live="polite"></div>
       </div>
-    </section>
 
-    <!-- Diário de bordo | Tabela δ e bateria de testes -->
-    <div class="bottom-grid">
-      <section class="card log-card" aria-label="Narrador da Viagem">
-        <div class="card-header-row">
-          <h2>Diário de Bordo do Trem</h2>
-          <span id="station-info-badge" class="badge-muted">Clique numa estação para detalhes</span>
-        </div>
-        <ol id="narrator-list" class="narrator-list"></ol>
-      </section>
+      <div id="verdict-stamp" class="verdict-stamp" aria-hidden="true">
+        <strong class="stamp-word"></strong>
+        <span class="stamp-state"></span>
+      </div>
 
-      <section class="card table-card" aria-label="Tabela de Transição e Testes">
-        <div class="tabs-header">
-          <button id="tab-btn-delta" class="tab-btn active" type="button">Tabela de Transição (δ)</button>
-          <button id="tab-btn-tests" class="tab-btn" type="button">Bateria de Testes</button>
-        </div>
+      <button id="station-toast" class="station-toast" type="button" hidden></button>
 
-        <div id="tab-delta" class="tab-content active">
-          <p class="table-caption">Célula destacada mostra a transição aplicada no passo atual.</p>
-          <div class="table-scroll">
+      <!-- Painel de estudo: tabela δ, 5-tupla, diário e bateria de testes -->
+      <aside id="estudo" class="drawer" aria-label="Estudo" hidden>
+        <header class="drawer-head">
+          <div class="drawer-tabs" role="tablist">
+            <button class="drawer-tab active" type="button" role="tab" data-tab="tab-delta">Tabela δ</button>
+            <button class="drawer-tab" type="button" role="tab" data-tab="tab-tupla">5-tupla</button>
+            <button class="drawer-tab" type="button" role="tab" data-tab="tab-diario">Diário</button>
+            <button class="drawer-tab" type="button" role="tab" data-tab="tab-tests">Bateria</button>
+          </div>
+          <button id="btn-estudo-close" class="icon-btn" type="button" title="Fechar (Esc)" aria-label="Fechar">
+            <svg class="icon"><use href="#i-close" /></svg>
+          </button>
+        </header>
+
+        <div class="drawer-body">
+          <section id="tab-delta" class="drawer-panel active">
+            <p class="panel-lead">Cada célula é δ(estado, categoria do símbolo). A célula acesa é a transição do passo atual.</p>
             <table class="delta-table" id="delta-table">
               <thead>
                 <tr>
-                  <th>Estado</th>
-                  <th><code>sinal</code> (+, −)</th>
-                  <th><code>digito</code> (0–9)</th>
-                  <th><code>ponto</code> (.)</th>
-                  <th>Fora de Σ</th>
+                  <th>δ</th>
+                  <th>sinal<small>+ -</small></th>
+                  <th>dígito<small>0–9</small></th>
+                  <th>ponto<small>.</small></th>
+                  <th>fora de Σ</th>
                 </tr>
               </thead>
               <tbody></tbody>
             </table>
-          </div>
-        </div>
+          </section>
 
-        <div id="tab-tests" class="tab-content">
-          <div class="tests-toolbar">
-            <span id="tests-summary" class="tests-summary">Carregando casos de teste...</span>
-            <button id="btn-run-tests" class="btn btn-secondary btn-sm" type="button">▶ Rodar Todos no Servidor</button>
-          </div>
-          <div class="table-scroll">
+          <section id="tab-tupla" class="drawer-panel">
+            <p class="tupla-formula">M = (Q, Σ, δ, q<sub>0</sub>, F)</p>
+            <dl class="tupla">
+              <dt>Q</dt><dd><code>{q0, q1, q2, q3, q4, q_erro}</code></dd>
+              <dt>Σ</dt><dd><code>{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, +, -, .}</code></dd>
+              <dt>δ</dt><dd>Q × Σ → Q, na aba <em>Tabela δ</em></dd>
+              <dt>q<sub>0</sub></dt><dd><code>q0</code></dd>
+              <dt>F</dt><dd><code>{q2, q4}</code></dd>
+            </dl>
+
+            <h3 class="eyebrow">Estações</h3>
+            <ul class="legend">
+              <li><i class="dot dot-start"></i><b>q0</b> Estação Partida <span>inicial</span></li>
+              <li><i class="dot dot-pass"></i><b>q1</b> Túnel de Sinal <span>passagem</span></li>
+              <li><i class="dot dot-final"></i><b>q2</b> Estação Inteiros <span>final</span></li>
+              <li><i class="dot dot-pass"></i><b>q3</b> Túnel Decimal <span>passagem</span></li>
+              <li><i class="dot dot-final"></i><b>q4</b> Estação Decimais <span>final</span></li>
+              <li><i class="dot dot-erro"></i><b>q_erro</b> Pátio de Desvio <span>poço</span></li>
+            </ul>
+            <p class="panel-note">A validação acontece só pela tabela δ, no servidor: sem expressões regulares, <code>float()</code> ou <code>int()</code>. A maquete e o diagrama apenas desenham o resultado.</p>
+
+            <h3 class="eyebrow">Atalhos</h3>
+            <ul class="keys">
+              <li><kbd>Espaço</kbd> executar / pausar</li>
+              <li><kbd>←</kbd> <kbd>→</kbd> passo anterior / próximo</li>
+              <li><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> câmeras</li>
+              <li><kbd>F</kbd> tela cheia · <kbd>M</kbd> som · <kbd>Esc</kbd> fechar</li>
+            </ul>
+
+            <p class="credits">Teoria da Computação · Prof. Me. Júlio César Andrade<br />Bernardo Santos Araujo &amp; Isaac Fonseca</p>
+          </section>
+
+          <section id="tab-diario" class="drawer-panel">
+            <p class="panel-lead">A viagem narrada passo a passo. Clique num passo para ir até ele.</p>
+            <ol id="narrator-list" class="narrator-list"></ol>
+          </section>
+
+          <section id="tab-tests" class="drawer-panel">
+            <div class="tests-toolbar">
+              <span id="tests-summary" class="tests-summary">Carregando casos de teste…</span>
+              <button id="btn-run-tests" class="btn-quiet" type="button">Rodar no servidor</button>
+            </div>
             <table class="tests-table" id="tests-table">
               <thead>
                 <tr>
@@ -380,15 +362,71 @@
                   <th>Esperado</th>
                   <th>Obtido</th>
                   <th>Final</th>
-                  <th>Ação</th>
+                  <th></th>
                 </tr>
               </thead>
               <tbody></tbody>
             </table>
-          </div>
+          </section>
         </div>
-      </section>
-    </div>
+      </aside>
+    </main>
+
+    <!-- Console: fita, percurso e veredito -->
+    <section class="console" aria-label="Fita de entrada e controles">
+      <div class="console-input">
+        <label for="cadeia-input" class="eyebrow">Cadeia na fita</label>
+        <div class="input-row">
+          <input
+            id="cadeia-input"
+            type="text"
+            value="-12.345"
+            placeholder="vazia = ε"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <button id="btn-play" class="btn-run" type="button">
+            <svg class="icon icon-play"><use href="#i-play" /></svg>
+            <svg class="icon icon-pause"><use href="#i-pause" /></svg>
+            <span class="btn-label">Executar</span>
+          </button>
+        </div>
+        <div class="transport">
+          <button id="btn-reset" class="icon-btn" type="button" title="Voltar o trem para q0" aria-label="Reiniciar">
+            <svg class="icon"><use href="#i-reset" /></svg>
+          </button>
+          <button id="btn-prev" class="icon-btn" type="button" title="Passo anterior (←)" aria-label="Passo anterior">
+            <svg class="icon"><use href="#i-prev" /></svg>
+          </button>
+          <button id="btn-next" class="icon-btn" type="button" title="Próximo passo (→)" aria-label="Próximo passo">
+            <svg class="icon"><use href="#i-next" /></svg>
+          </button>
+          <button id="btn-instant" class="icon-btn" type="button" title="Ir direto ao resultado" aria-label="Ir ao resultado">
+            <svg class="icon"><use href="#i-end" /></svg>
+          </button>
+          <label class="speed" for="speed-range">
+            <span class="eyebrow">Velocidade</span>
+            <input id="speed-range" type="range" min="1" max="4" step="1" value="2" />
+            <output id="speed-label" for="speed-range">1.0×</output>
+          </label>
+        </div>
+      </div>
+
+      <div class="console-trace">
+        <div class="trace-head">
+          <span class="eyebrow">Percurso</span>
+          <span id="tape-progress" class="trace-progress">passo 0 de 0</span>
+        </div>
+        <div id="tape-container" class="trace" aria-live="polite"></div>
+        <p id="delta-caption" class="delta-caption"></p>
+      </div>
+
+      <div id="verdict-banner" class="verdict is-idle" aria-live="polite">
+        <span class="eyebrow">Veredito</span>
+        <strong id="verdict-title" class="verdict-title">Pronto</strong>
+        <p id="verdict-detail" class="verdict-detail">Trem parado em q0.</p>
+      </div>
+    </section>
   </div>
 
   <script src="{{ url_for('static', filename='script.js') }}"></script>

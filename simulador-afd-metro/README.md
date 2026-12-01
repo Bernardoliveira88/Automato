@@ -10,12 +10,12 @@ Aplicação web educacional desenvolvida para a disciplina de **Teoria da Comput
 
 O sistema traduz o funcionamento formal de um AFD em uma viagem de metrô interativa:
 
-* **Fita de entrada e cabeça de leitura:** cada caractere da cadeia é exibido em uma célula indexada com sua classificação ($\Sigma$), destacando o símbolo sendo lido no momento.
+* **Percurso da fita:** a cadeia aparece como uma linha de metrô: cada símbolo é um trecho de trilho (com sua categoria em $\Sigma$) e cada estado visitado é uma estação, colorida pelo papel do estado (azul = inicial, âmbar = passagem, verde = final, vermelho = poço). As estações só aparecem conforme o trem avança, e logo abaixo fica a transição do passo atual no formato $\delta(q, c) = q'$.
 * **Maquete 3D da "Linha Decimal" (visão padrão):** um trem de metrô modelado em 3D percorre uma linha em que **cada aresta do AFD é um trilho de verdade**: a linha principal liga `q0 → q1 → q2 → q3 → q4`, um viaduto expresso faz `q0 → q2` (dígito sem sinal), os túneis `q1` e `q3` são as passagens obrigatórias e todos os desvios de erro convergem para o Pátio de Desvio (`q_erro`). Os laços $\delta(q, \text{dígito}) = q$ aparecem como anéis luminosos sobre `q2` e `q4`. Ao aceitar, o trem abre as portas na estação final (com som e confete); ao rejeitar, a estação pisca em vermelho com alarme.
 * **Diagrama de estados (SVG):** a mesma linha como mapa de metrô em 2D, com o trem animado sobre a curva exata de cada transição $\delta(q_i, c) \to q_j$. Um botão no palco alterna entre a maquete e o diagrama.
-* **Diário de bordo (narrador):** descreve em linguagem natural cada transição executada e o motivo final de aceitação ou rejeição.
-* **Tabela de transição ($\delta$) sincronizada:** destaca em tempo real o estado atual e a coluna da categoria do símbolo lido.
-* **Bateria de testes integrada:** executa no servidor os 10 casos oficiais da Fase 1 (7 aceitos e 3 rejeitados) mais 8 casos extras de borda, permitindo carregar qualquer caso diretamente na fita.
+* **Veredito:** ao fim da fita, o painel de veredito mostra *Aceita* ou *Rejeitada* com o motivo, e um carimbo aparece no palco quando o trem chega à última estação.
+* **Painel Estudo:** reúne a tabela de transição ($\delta$) sincronizada com o passo atual, a 5-tupla, o diário de bordo (narração de cada transição) e a bateria de testes.
+* **Casos de teste:** o menu da barra superior lista os 10 casos oficiais da Fase 1 (7 aceitos e 3 rejeitados) e 8 casos extras de borda, separados em aceitas e rejeitadas; um clique carrega o caso na fita.
 
 ---
 
@@ -96,8 +96,9 @@ simulador-afd-metro/
 
 * **Controles de reprodução**: botões **Executar/Pausar**, **Anterior**, **Próximo**, **Instantâneo** e **Reiniciar**, além de seletor de velocidade (`0.5×` a `3.5×`).
 * **Animação do trem (`animateTrainAlongEdge`)**: interpola a posição do trem em SVG usando `getTotalLength()` e `getPointAtLength()` ao longo da curva exata da transição percorrida.
-* **Inspeção e navegação**: clicar em qualquer estação no mapa exibe sua descrição; clicar em qualquer item do diário de bordo posiciona a simulação diretamente naquele passo.
-* **Atalhos rápidos e validação**: chips de teste rápido acima da fita e aba **Bateria de Testes (Fase 1)** com botão para reexecutar todos os casos no servidor.
+* **Inspeção e navegação**: clicar em qualquer estação (na maquete ou no diagrama) exibe sua descrição; clicar em qualquer item do diário de bordo posiciona a simulação diretamente naquele passo.
+* **Casos e validação**: menu **Casos de teste** na barra superior e aba **Bateria** no painel Estudo, com botão para reexecutar todos os casos no servidor.
+* **Segurança**: todo texto vindo da cadeia digitada entra na página por `textContent`, nunca como HTML.
 
 ### Maquete 3D ([`static/js/metro3d.js`](static/js/metro3d.js))
 
@@ -118,6 +119,7 @@ A maquete **não valida nada**: ela só desenha a resposta de `/api/simular`. A 
 | `1` `2` `3` | Câmera: seguir trem · visão geral · cabine |
 | `F` | Modo apresentação (tela cheia) |
 | `M` | Liga/desliga o som |
+| `Esc` | Fecha o menu de casos ou o painel Estudo |
 
 Os atalhos ficam desativados enquanto o cursor está no campo da cadeia. O som só começa depois do primeiro clique (exigência dos navegadores) e a preferência fica salva no navegador.
 
