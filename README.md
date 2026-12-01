@@ -12,7 +12,7 @@ Toda a validação acontece pela tabela de transição do autômato, sem express
 | Caminho | Conteúdo |
 | :--- | :--- |
 | [`automato.py`](automato.py) | **Fase 1** — simulador de terminal com menu, passo a passo e os 10 casos de teste |
-| [`simulador-afd-metro/`](simulador-afd-metro/) | **Fase 2** — simulador visual em Flask com a metáfora da linha de metrô ([documentação completa](simulador-afd-metro/README.md)) |
+| [`simulador-afd-metro/`](simulador-afd-metro/) | **Fase 2** — simulador visual em Flask com a metáfora da linha de metrô: maquete 3D com um trem que percorre cada transição, mais o diagrama de estados em 2D ([documentação completa](simulador-afd-metro/README.md)) |
 | [`tests/`](tests/) | Testes automatizados (pytest) das duas fases e da API |
 
 ## Como executar
@@ -32,7 +32,9 @@ python -m venv .venv
 .\.venv\Scripts\python.exe app.py
 ```
 
-Depois abra `http://127.0.0.1:5000`.
+Depois abra `http://127.0.0.1:5000`. A maquete 3D usa o Three.js incluído no repositório, então a
+apresentação funciona sem internet. Atalhos: `Espaço` executa, `←`/`→` andam um passo, `1`/`2`/`3`
+trocam a câmera e `F` entra no modo apresentação.
 
 ## Testes automatizados
 
@@ -51,6 +53,8 @@ A suíte cobre:
   implementação de referência independente, também sem regex;
 - a totalidade da função δ e o estado poço `q_erro`;
 - os endpoints da API Flask, incluindo entradas inválidas;
+- o carregamento offline da maquete 3D: todo `import` dos módulos (inclusive os internos do Three.js)
+  precisa resolver para um arquivo local servido pelo Flask;
 - a execução de `afd.py` com saída redirecionada em uma codificação não UTF-8.
 
 Os testes rodam a cada push e pull request pelo GitHub Actions

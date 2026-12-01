@@ -5,8 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Linha Decimal — Simulador Visual de AFD (Metrô)</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+  <!-- Three.js servido localmente: a maquete funciona sem internet na apresentação -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "{{ url_for('static', filename='vendor/three/build/three.module.js') }}",
+        "three/addons/": "{{ url_for('static', filename='vendor/three/addons/') }}"
+      }
+    }
+  </script>
 </head>
-<body>
+<body data-metro3d-src="{{ url_for('static', filename='js/metro3d.js') }}">
   <div class="app-shell">
     <!-- Cabeçalho estilo sinalização de metrô -->
     <header class="metro-header">
@@ -17,19 +26,21 @@
         <div>
           <h1>Linha Decimal <span class="subtitle-sep">—</span> Simulador Visual de AFD</h1>
           <p class="header-meta">
-            Teoria da Computação · Fase 2 · Autômato Finito Determinístico
+            Teoria da Computação · Autômato Finito Determinístico
             <span class="dot-sep">•</span>
             <span>M = (Q, Σ, δ, q₀, F)</span>
           </p>
         </div>
       </div>
       <div class="header-badges">
-        <span class="rule-pill" title="Validação 100% via máquina de estados formal">
+        <span class="rule-pill" title="Validação 100% via máquina de estados formal no servidor">
           <span class="pulse-dot"></span>
           Sem Regex · Sem float()/int()
         </span>
-        <button id="btn-toggle-formal" class="btn btn-ghost" type="button">
-          5-Tupla Formal
+        <button id="btn-toggle-formal" class="btn btn-ghost" type="button">5-Tupla Formal</button>
+        <button id="btn-sound" class="btn btn-ghost" type="button" title="Liga/desliga o som (M)">🔊 Som</button>
+        <button id="btn-fullscreen" class="btn btn-ghost" type="button" title="Modo apresentação em tela cheia (F)">
+          ⛶ Apresentar
         </button>
       </div>
     </header>
@@ -50,8 +61,232 @@
           <p>q₀ = <code>'q0'</code> &nbsp;|&nbsp; F = <code>{'q2', 'q4'}</code></p>
         </div>
         <div class="formal-item">
-          <h3>Créditos (Fase 1 &amp; 2)</h3>
+          <h3>Créditos</h3>
           <p>Prof. Me. Júlio César Andrade · Bernardo Santos Araujo &amp; Isaac Fonseca</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Palco: maquete 3D (padrão) ou diagrama de estados -->
+    <section class="stage-card" aria-label="Maquete da Linha Decimal">
+      <div id="stage" class="stage view-3d">
+        <div id="stage-3d" class="stage-3d">
+          <div id="stage-loading" class="stage-loading">
+            <span class="spinner" aria-hidden="true"></span>
+            Montando a maquete 3D…
+          </div>
+        </div>
+
+        <div id="stage-2d" class="stage-2d">
+          <div class="svg-wrapper">
+            <svg
+              id="metro-svg"
+              viewBox="0 0 1040 430"
+              role="img"
+              aria-label="Diagrama de estados do AFD Linha Decimal em estilo mapa de metrô"
+            >
+              <defs>
+                <marker id="arrow-main" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#38bdf8" />
+                </marker>
+                <marker id="arrow-active" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#facc15" />
+                </marker>
+                <marker id="arrow-error" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#f87171" />
+                </marker>
+                <filter id="glow-yellow" x="-40%" y="-40%" width="180%" height="180%">
+                  <feGaussianBlur stdDeviation="4" result="blur" />
+                  <feMerge>
+                    <feMergeNode in="blur" />
+                    <feMergeNode in="SourceGraphic" />
+                  </feMerge>
+                </filter>
+                <filter id="glow-green" x="-40%" y="-40%" width="180%" height="180%">
+                  <feGaussianBlur stdDeviation="5" result="blur" />
+                  <feMerge>
+                    <feMergeNode in="blur" />
+                    <feMergeNode in="SourceGraphic" />
+                  </feMerge>
+                </filter>
+              </defs>
+
+              <rect x="0" y="0" width="1040" height="430" fill="transparent" />
+
+              <!-- Seta de entrada inicial -->
+              <path d="M 35 155 L 98 155" class="track-entry" marker-end="url(#arrow-main)" />
+              <text x="48" y="142" class="edge-label-muted">Início</text>
+
+              <!-- q0 -> q1 (+,-) -->
+              <path id="edge-q0-q1" d="M 164 155 L 296 155" class="track-main" marker-end="url(#arrow-main)" />
+              <g class="edge-badge" data-edge="edge-q0-q1">
+                <rect x="210" y="132" width="42" height="22" rx="6" />
+                <text x="231" y="147">+, −</text>
+              </g>
+
+              <!-- q0 -> q2 (0-9) via expresso superior -->
+              <path id="edge-q0-q2" d="M 148 124 Q 332 18 516 124" class="track-main track-express" marker-end="url(#arrow-main)" />
+              <g class="edge-badge" data-edge="edge-q0-q2">
+                <rect x="310" y="42" width="44" height="22" rx="6" />
+                <text x="332" y="57">0–9</text>
+              </g>
+
+              <!-- q1 -> q2 (0-9) -->
+              <path id="edge-q1-q2" d="M 364 155 L 496 155" class="track-main" marker-end="url(#arrow-main)" />
+              <g class="edge-badge" data-edge="edge-q1-q2">
+                <rect x="410" y="132" width="44" height="22" rx="6" />
+                <text x="432" y="147">0–9</text>
+              </g>
+
+              <!-- q2 -> q2 (loop 0-9) -->
+              <path id="edge-q2-q2" d="M 516 122 C 492 58, 574 58, 550 122" class="track-main track-loop" marker-end="url(#arrow-main)" />
+              <g class="edge-badge" data-edge="edge-q2-q2">
+                <rect x="511" y="54" width="44" height="22" rx="6" />
+                <text x="533" y="69">0–9</text>
+              </g>
+
+              <!-- q2 -> q3 (.) -->
+              <path id="edge-q2-q3" d="M 568 155 L 696 155" class="track-main" marker-end="url(#arrow-main)" />
+              <g class="edge-badge" data-edge="edge-q2-q3">
+                <rect x="617" y="132" width="30" height="22" rx="6" />
+                <text x="632" y="147">.</text>
+              </g>
+
+              <!-- q3 -> q4 (0-9) -->
+              <path id="edge-q3-q4" d="M 764 155 L 896 155" class="track-main" marker-end="url(#arrow-main)" />
+              <g class="edge-badge" data-edge="edge-q3-q4">
+                <rect x="810" y="132" width="44" height="22" rx="6" />
+                <text x="832" y="147">0–9</text>
+              </g>
+
+              <!-- q4 -> q4 (loop 0-9) -->
+              <path id="edge-q4-q4" d="M 916 122 C 892 58, 974 58, 950 122" class="track-main track-loop" marker-end="url(#arrow-main)" />
+              <g class="edge-badge" data-edge="edge-q4-q4">
+                <rect x="911" y="54" width="44" height="22" rx="6" />
+                <text x="933" y="69">0–9</text>
+              </g>
+
+              <!-- Desvios para o Pátio de Desvio (q_erro) -->
+              <path id="edge-q0-q_erro" d="M 145 186 Q 235 315 488 338" class="track-error" marker-end="url(#arrow-error)" />
+              <text x="236" y="294" class="edge-label-error">.</text>
+
+              <path id="edge-q1-q_erro" d="M 345 186 Q 400 280 494 326" class="track-error" marker-end="url(#arrow-error)" />
+              <text x="392" y="272" class="edge-label-error">+, −, .</text>
+
+              <path id="edge-q2-q_erro" d="M 533 190 L 533 302" class="track-error" marker-end="url(#arrow-error)" />
+              <text x="543" y="254" class="edge-label-error">+, −</text>
+
+              <path id="edge-q3-q_erro" d="M 718 186 Q 665 280 572 326" class="track-error" marker-end="url(#arrow-error)" />
+              <text x="642" y="272" class="edge-label-error">+, −, .</text>
+
+              <path id="edge-q4-q_erro" d="M 920 188 Q 825 315 578 338" class="track-error" marker-end="url(#arrow-error)" />
+              <text x="772" y="294" class="edge-label-error">+, −, .</text>
+
+              <!-- Loop do Pátio de Desvio (q_erro -> q_erro) -->
+              <path id="edge-q_erro-q_erro" d="M 505 372 C 482 422, 584 422, 561 372" class="track-error track-loop" marker-end="url(#arrow-error)" />
+              <text x="533" y="418" class="edge-label-error">∀ símbolo (poço)</text>
+
+              <text x="533" y="286" class="edge-label-muted" text-anchor="middle">Símbolo fora de Σ também desvia para q_erro</text>
+
+              <!-- Estações (Nós) -->
+              <g id="node-q0" class="station-node" data-state="q0" transform="translate(133, 155)">
+                <circle r="28" class="station-circle" />
+                <text y="-2" class="station-id">q₀</text>
+                <text y="14" class="station-role">INÍCIO</text>
+                <text y="48" class="station-title">Estação Partida</text>
+                <text y="64" class="station-door-text">Portas fechadas</text>
+              </g>
+
+              <g id="node-q1" class="station-node" data-state="q1" transform="translate(333, 155)">
+                <circle r="28" class="station-circle" />
+                <text y="-2" class="station-id">q₁</text>
+                <text y="14" class="station-role">TÚNEL</text>
+                <text y="48" class="station-title">Túnel de Sinal</text>
+                <text y="64" class="station-door-text">Exige dígito</text>
+              </g>
+
+              <g id="node-q2" class="station-node station-final" data-state="q2" transform="translate(533, 155)">
+                <circle r="34" class="station-outer-ring" />
+                <circle r="27" class="station-circle" />
+                <text y="-2" class="station-id">q₂</text>
+                <text y="14" class="station-role">FINAL ✔</text>
+                <text y="53" class="station-title">Estação Inteiros</text>
+                <text y="69" class="station-door-text">Desembarque livre</text>
+              </g>
+
+              <g id="node-q3" class="station-node" data-state="q3" transform="translate(733, 155)">
+                <circle r="28" class="station-circle" />
+                <text y="-2" class="station-id">q₃</text>
+                <text y="14" class="station-role">TÚNEL</text>
+                <text y="48" class="station-title">Túnel Decimal</text>
+                <text y="64" class="station-door-text">Exige dígito</text>
+              </g>
+
+              <g id="node-q4" class="station-node station-final" data-state="q4" transform="translate(933, 155)">
+                <circle r="34" class="station-outer-ring" />
+                <circle r="27" class="station-circle" />
+                <text y="-2" class="station-id">q₄</text>
+                <text y="14" class="station-role">FINAL ✔</text>
+                <text y="53" class="station-title">Estação Decimais</text>
+                <text y="69" class="station-door-text">Desembarque livre</text>
+              </g>
+
+              <g id="node-q_erro" class="station-node station-erro" data-state="q_erro" transform="translate(533, 340)">
+                <rect x="-46" y="-28" width="92" height="56" rx="14" class="station-circle station-yard" />
+                <text y="-3" class="station-id">q_erro</text>
+                <text y="14" class="station-role">POÇO ✘</text>
+                <text y="-36" class="station-title">Pátio de Desvio</text>
+              </g>
+
+              <!-- Trem do diagrama -->
+              <g id="metro-train" transform="translate(133, 155)">
+                <circle r="20" class="train-halo" />
+                <rect x="-20" y="-12" width="40" height="24" rx="8" class="train-body" />
+                <rect x="-13" y="-6" width="9" height="8" rx="2" class="train-window" />
+                <rect x="-1" y="-6" width="9" height="8" rx="2" class="train-window" />
+                <rect x="11" y="-6" width="5" height="8" rx="2" class="train-front-light" />
+                <line x1="-14" y1="7" x2="14" y2="7" class="train-stripe" />
+              </g>
+            </svg>
+          </div>
+        </div>
+
+        <!-- HUD sobre o palco -->
+        <div class="hud hud-top-left">
+          <div id="verdict-banner" class="verdict-banner verdict-idle" aria-live="polite">
+            <div class="verdict-icon">🚇</div>
+            <div>
+              <strong id="verdict-title">Trem estacionado em q₀ (Estação Partida)</strong>
+              <p id="verdict-detail">Clique em Executar ou Próximo para iniciar a leitura da fita.</p>
+            </div>
+          </div>
+          <div id="station-status-pill" class="station-status-pill status-neutral">
+            q0 · Estação Partida · Portas fechadas
+          </div>
+        </div>
+
+        <div class="hud hud-top-right">
+          <div class="segmented" role="tablist" aria-label="Visualização">
+            <button id="btn-view-3d" class="seg-btn active" type="button" role="tab" aria-selected="true">Maquete 3D</button>
+            <button id="btn-view-2d" class="seg-btn" type="button" role="tab" aria-selected="false">Diagrama</button>
+          </div>
+          <div id="camera-toggle" class="segmented" aria-label="Câmera">
+            <button class="seg-btn active" type="button" data-cam="seguir" title="Acompanhar o trem (1)">Seguir trem</button>
+            <button class="seg-btn" type="button" data-cam="geral" title="Visão geral da linha (2)">Visão geral</button>
+            <button class="seg-btn" type="button" data-cam="cabine" title="Cabine do maquinista (3)">Cabine</button>
+          </div>
+        </div>
+
+        <div class="hud hud-bottom-left stage-legend">
+          <span class="legend-item"><i class="leg-dot leg-start"></i> Inicial</span>
+          <span class="legend-item"><i class="leg-dot leg-tunnel"></i> Passagem (∉ F)</span>
+          <span class="legend-item"><i class="leg-dot leg-final"></i> Final (∈ F)</span>
+          <span class="legend-item"><i class="leg-dot leg-erro"></i> Poço q_erro</span>
+          <span class="legend-item legend-note">Símbolos fora de Σ também desviam para q_erro</span>
+        </div>
+
+        <div class="hud hud-bottom-right keys-hint" aria-hidden="true">
+          <kbd>Espaço</kbd> executar · <kbd>←</kbd><kbd>→</kbd> passos · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> câmeras · <kbd>F</kbd> tela cheia
         </div>
       </div>
     </section>
@@ -70,39 +305,25 @@
               autocomplete="off"
               spellcheck="false"
             />
-            <button id="btn-play" class="btn btn-primary" type="button">
-              ▶ Executar
-            </button>
-            <button id="btn-prev" class="btn btn-secondary" type="button" title="Passo anterior">
-              ◀ Anterior
-            </button>
-            <button id="btn-next" class="btn btn-secondary" type="button" title="Próximo passo">
-              Próximo ▶
-            </button>
-            <button id="btn-instant" class="btn btn-outline" type="button" title="Ir direto ao resultado final">
-              ⚡ Instantâneo
-            </button>
-            <button id="btn-reset" class="btn btn-ghost" type="button" title="Voltar o trem para q0">
-              ↺ Reiniciar
-            </button>
+            <button id="btn-play" class="btn btn-primary" type="button">▶ Executar</button>
+            <button id="btn-prev" class="btn btn-secondary" type="button" title="Passo anterior">◀ Anterior</button>
+            <button id="btn-next" class="btn btn-secondary" type="button" title="Próximo passo">Próximo ▶</button>
+            <button id="btn-instant" class="btn btn-outline" type="button" title="Ir direto ao resultado final">⚡ Instantâneo</button>
+            <button id="btn-reset" class="btn btn-ghost" type="button" title="Voltar o trem para q0">↺ Reiniciar</button>
           </div>
         </div>
 
         <div class="speed-control">
-          <label for="speed-range">
-            Velocidade: <strong id="speed-label">1.0×</strong>
-          </label>
+          <label for="speed-range">Velocidade: <strong id="speed-label">1.0×</strong></label>
           <input id="speed-range" type="range" min="1" max="4" step="1" value="2" />
         </div>
       </div>
 
-      <!-- Chips rápidos da Fase 1 e extras -->
       <div class="presets-bar">
         <span class="presets-title">Casos rápidos:</span>
         <div id="preset-chips" class="chips-list"></div>
       </div>
 
-      <!-- Fita de Entrada Visual -->
       <div class="tape-section">
         <div class="tape-header">
           <span class="tape-title">Fita de Entrada &amp; Cabeça de Leitura</span>
@@ -112,233 +333,24 @@
       </div>
     </section>
 
-    <!-- Mapa SVG da Linha Decimal -->
-    <section class="card map-card" aria-label="Mapa da Linha Decimal">
-      <div class="map-header">
-        <div class="map-legend">
-          <span class="legend-item"><i class="leg-dot leg-normal"></i> Estação / Túnel (∉ F)</span>
-          <span class="legend-item"><i class="leg-dot leg-final"></i> Estação Final (∈ F ✔)</span>
-          <span class="legend-item"><i class="leg-dot leg-erro"></i> Pátio de Desvio (Poço ✘)</span>
-          <span class="legend-item"><i class="leg-line leg-error-line"></i> Desvio para erro</span>
-        </div>
-        <div id="station-status-pill" class="station-status-pill status-neutral">
-          q₀ · Estação Partida · Portas fechadas
-        </div>
-      </div>
-
-      <div class="svg-wrapper">
-        <svg
-          id="metro-svg"
-          viewBox="0 0 1040 430"
-          role="img"
-          aria-label="Diagrama de estados do AFD Linha Decimal em estilo mapa de metrô"
-        >
-          <defs>
-            <marker id="arrow-main" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-              <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#38bdf8" />
-            </marker>
-            <marker id="arrow-active" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-              <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#facc15" />
-            </marker>
-            <marker id="arrow-error" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-              <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#f87171" />
-            </marker>
-            <filter id="glow-yellow" x="-40%" y="-40%" width="180%" height="180%">
-              <feGaussianBlur stdDeviation="4" result="blur" />
-              <feMerge>
-                <feMergeNode in="blur" />
-                <feMergeNode in="SourceGraphic" />
-              </feMerge>
-            </filter>
-            <filter id="glow-green" x="-40%" y="-40%" width="180%" height="180%">
-              <feGaussianBlur stdDeviation="5" result="blur" />
-              <feMerge>
-                <feMergeNode in="blur" />
-                <feMergeNode in="SourceGraphic" />
-              </feMerge>
-            </filter>
-          </defs>
-
-          <!-- Grade sutil de fundo de mapa técnico -->
-          <rect x="0" y="0" width="1040" height="430" fill="transparent" />
-
-          <!-- Seta de entrada inicial -->
-          <path d="M 35 155 L 98 155" class="track-entry" marker-end="url(#arrow-main)" />
-          <text x="48" y="142" class="edge-label-muted">Início</text>
-
-          <!-- Trilhos principais (Linha Azul Expressa / Principal) -->
-          <!-- q0 -> q1 (+,-) -->
-          <path id="edge-q0-q1" d="M 164 155 L 296 155" class="track-main" marker-end="url(#arrow-main)" />
-          <g class="edge-badge" data-edge="edge-q0-q1">
-            <rect x="210" y="132" width="42" height="22" rx="6" />
-            <text x="231" y="147">+, −</text>
-          </g>
-
-          <!-- q0 -> q2 (0-9) via expresso superior -->
-          <path id="edge-q0-q2" d="M 148 124 Q 332 18 516 124" class="track-main track-express" marker-end="url(#arrow-main)" />
-          <g class="edge-badge" data-edge="edge-q0-q2">
-            <rect x="310" y="42" width="44" height="22" rx="6" />
-            <text x="332" y="57">0–9</text>
-          </g>
-
-          <!-- q1 -> q2 (0-9) -->
-          <path id="edge-q1-q2" d="M 364 155 L 496 155" class="track-main" marker-end="url(#arrow-main)" />
-          <g class="edge-badge" data-edge="edge-q1-q2">
-            <rect x="410" y="132" width="44" height="22" rx="6" />
-            <text x="432" y="147">0–9</text>
-          </g>
-
-          <!-- q2 -> q2 (loop 0-9) -->
-          <path id="edge-q2-q2" d="M 516 122 C 492 58, 574 58, 550 122" class="track-main track-loop" marker-end="url(#arrow-main)" />
-          <g class="edge-badge" data-edge="edge-q2-q2">
-            <rect x="511" y="54" width="44" height="22" rx="6" />
-            <text x="533" y="69">0–9</text>
-          </g>
-
-          <!-- q2 -> q3 (.) -->
-          <path id="edge-q2-q3" d="M 568 155 L 696 155" class="track-main" marker-end="url(#arrow-main)" />
-          <g class="edge-badge" data-edge="edge-q2-q3">
-            <rect x="617" y="132" width="30" height="22" rx="6" />
-            <text x="632" y="147">.</text>
-          </g>
-
-          <!-- q3 -> q4 (0-9) -->
-          <path id="edge-q3-q4" d="M 764 155 L 896 155" class="track-main" marker-end="url(#arrow-main)" />
-          <g class="edge-badge" data-edge="edge-q3-q4">
-            <rect x="810" y="132" width="44" height="22" rx="6" />
-            <text x="832" y="147">0–9</text>
-          </g>
-
-          <!-- q4 -> q4 (loop 0-9) -->
-          <path id="edge-q4-q4" d="M 916 122 C 892 58, 974 58, 950 122" class="track-main track-loop" marker-end="url(#arrow-main)" />
-          <g class="edge-badge" data-edge="edge-q4-q4">
-            <rect x="911" y="54" width="44" height="22" rx="6" />
-            <text x="933" y="69">0–9</text>
-          </g>
-
-          <!-- Desvios para o Pátio de Desvio (q_erro) -->
-          <path id="edge-q0-q_erro" d="M 145 186 Q 235 315 488 338" class="track-error" marker-end="url(#arrow-error)" />
-          <text x="236" y="294" class="edge-label-error">.</text>
-
-          <path id="edge-q1-q_erro" d="M 345 186 Q 400 280 494 326" class="track-error" marker-end="url(#arrow-error)" />
-          <text x="392" y="272" class="edge-label-error">+, −, .</text>
-
-          <path id="edge-q2-q_erro" d="M 533 190 L 533 302" class="track-error" marker-end="url(#arrow-error)" />
-          <text x="543" y="254" class="edge-label-error">+, −</text>
-
-          <path id="edge-q3-q_erro" d="M 718 186 Q 665 280 572 326" class="track-error" marker-end="url(#arrow-error)" />
-          <text x="642" y="272" class="edge-label-error">+, −, .</text>
-
-          <path id="edge-q4-q_erro" d="M 920 188 Q 825 315 578 338" class="track-error" marker-end="url(#arrow-error)" />
-          <text x="772" y="294" class="edge-label-error">+, −, .</text>
-
-          <!-- Loop do Pátio de Desvio (q_erro -> q_erro) -->
-          <path id="edge-q_erro-q_erro" d="M 505 372 C 482 422, 584 422, 561 372" class="track-error track-loop" marker-end="url(#arrow-error)" />
-          <text x="533" y="418" class="edge-label-error">∀ símbolo (poço)</text>
-
-          <!-- Nota sobre símbolos fora de Σ -->
-          <text x="533" y="286" class="edge-label-muted" text-anchor="middle">Símbolo fora de Σ também desvia para q_erro</text>
-
-          <!-- Estações (Nós) -->
-          <!-- q0: Estação Partida -->
-          <g id="node-q0" class="station-node" data-state="q0" transform="translate(133, 155)">
-            <circle r="28" class="station-circle" />
-            <text y="-2" class="station-id">q₀</text>
-            <text y="14" class="station-role">INÍCIO</text>
-            <text y="48" class="station-title">Estação Partida</text>
-            <text y="64" class="station-door-text">Portas fechadas</text>
-          </g>
-
-          <!-- q1: Túnel de Sinal -->
-          <g id="node-q1" class="station-node" data-state="q1" transform="translate(333, 155)">
-            <circle r="28" class="station-circle" />
-            <text y="-2" class="station-id">q₁</text>
-            <text y="14" class="station-role">TÚNEL</text>
-            <text y="48" class="station-title">Túnel de Sinal</text>
-            <text y="64" class="station-door-text">Exige dígito</text>
-          </g>
-
-          <!-- q2: Estação Inteiros (Final) -->
-          <g id="node-q2" class="station-node station-final" data-state="q2" transform="translate(533, 155)">
-            <circle r="34" class="station-outer-ring" />
-            <circle r="27" class="station-circle" />
-            <text y="-2" class="station-id">q₂</text>
-            <text y="14" class="station-role">FINAL ✔</text>
-            <text y="53" class="station-title">Estação Inteiros</text>
-            <text y="69" class="station-door-text">Desembarque livre</text>
-          </g>
-
-          <!-- q3: Túnel Decimal -->
-          <g id="node-q3" class="station-node" data-state="q3" transform="translate(733, 155)">
-            <circle r="28" class="station-circle" />
-            <text y="-2" class="station-id">q₃</text>
-            <text y="14" class="station-role">TÚNEL</text>
-            <text y="48" class="station-title">Túnel Decimal</text>
-            <text y="64" class="station-door-text">Exige dígito</text>
-          </g>
-
-          <!-- q4: Estação Decimais (Final) -->
-          <g id="node-q4" class="station-node station-final" data-state="q4" transform="translate(933, 155)">
-            <circle r="34" class="station-outer-ring" />
-            <circle r="27" class="station-circle" />
-            <text y="-2" class="station-id">q₄</text>
-            <text y="14" class="station-role">FINAL ✔</text>
-            <text y="53" class="station-title">Estação Decimais</text>
-            <text y="69" class="station-door-text">Desembarque livre</text>
-          </g>
-
-          <!-- q_erro: Pátio de Desvio (Estado Poço) -->
-          <g id="node-q_erro" class="station-node station-erro" data-state="q_erro" transform="translate(533, 340)">
-            <rect x="-46" y="-28" width="92" height="56" rx="14" class="station-circle station-yard" />
-            <text y="-3" class="station-id">q_erro</text>
-            <text y="14" class="station-role">POÇO ✘</text>
-            <text y="-36" class="station-title">Pátio de Desvio</text>
-          </g>
-
-          <!-- Trem Animado do Metrô -->
-          <g id="metro-train" transform="translate(133, 155)">
-            <circle r="20" class="train-halo" />
-            <rect x="-20" y="-12" width="40" height="24" rx="8" class="train-body" />
-            <rect x="-13" y="-6" width="9" height="8" rx="2" class="train-window" />
-            <rect x="-1" y="-6" width="9" height="8" rx="2" class="train-window" />
-            <rect x="11" y="-6" width="5" height="8" rx="2" class="train-front-light" />
-            <line x1="-14" y1="7" x2="14" y2="7" class="train-stripe" />
-          </g>
-        </svg>
-      </div>
-    </section>
-
-    <!-- Grid Inferior: Veredito + Narrador | Tabela de Transição δ + Bateria de Testes -->
+    <!-- Diário de bordo | Tabela δ e bateria de testes -->
     <div class="bottom-grid">
-      <!-- Coluna Esquerda: Veredito e Narrador Passo a Passo -->
       <section class="card log-card" aria-label="Narrador da Viagem">
         <div class="card-header-row">
           <h2>Diário de Bordo do Trem</h2>
           <span id="station-info-badge" class="badge-muted">Clique numa estação para detalhes</span>
         </div>
-
-        <div id="verdict-banner" class="verdict-banner verdict-idle">
-          <div class="verdict-icon">🚇</div>
-          <div>
-            <strong id="verdict-title">Trem estacionado em q₀ (Estação Partida)</strong>
-            <p id="verdict-detail">Clique em Executar ou Próximo para iniciar a leitura da fita.</p>
-          </div>
-        </div>
-
         <ol id="narrator-list" class="narrator-list"></ol>
       </section>
 
-      <!-- Coluna Direita: Tabela de Transição δ e Casos de Teste -->
       <section class="card table-card" aria-label="Tabela de Transição e Testes">
         <div class="tabs-header">
           <button id="tab-btn-delta" class="tab-btn active" type="button">Tabela de Transição (δ)</button>
-          <button id="tab-btn-tests" class="tab-btn" type="button">Bateria de Testes (Fase 1)</button>
+          <button id="tab-btn-tests" class="tab-btn" type="button">Bateria de Testes</button>
         </div>
 
         <div id="tab-delta" class="tab-content active">
-          <p class="table-caption">
-            Célula destacada mostra a transição aplicada no passo atual.
-          </p>
+          <p class="table-caption">Célula destacada mostra a transição aplicada no passo atual.</p>
           <div class="table-scroll">
             <table class="delta-table" id="delta-table">
               <thead>
@@ -358,9 +370,7 @@
         <div id="tab-tests" class="tab-content">
           <div class="tests-toolbar">
             <span id="tests-summary" class="tests-summary">Carregando casos de teste...</span>
-            <button id="btn-run-tests" class="btn btn-secondary btn-sm" type="button">
-              ▶ Rodar Todos no Servidor
-            </button>
+            <button id="btn-run-tests" class="btn btn-secondary btn-sm" type="button">▶ Rodar Todos no Servidor</button>
           </div>
           <div class="table-scroll">
             <table class="tests-table" id="tests-table">

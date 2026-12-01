@@ -10,11 +10,12 @@
     q_erro: { x: 533, y: 340 },
   };
 
+  // stepMs/animMs: diagrama 2D · anim3dMs: viagem do trem na maquete 3D
   const SPEED_MAP = {
-    1: { label: "0.5×", stepMs: 1150, animMs: 650 },
-    2: { label: "1.0×", stepMs: 700, animMs: 420 },
-    3: { label: "2.0×", stepMs: 380, animMs: 240 },
-    4: { label: "3.5×", stepMs: 200, animMs: 130 },
+    1: { label: "0.5×", stepMs: 1150, animMs: 650, anim3dMs: 2600 },
+    2: { label: "1.0×", stepMs: 700, animMs: 420, anim3dMs: 1500 },
+    3: { label: "2.0×", stepMs: 380, animMs: 240, anim3dMs: 850 },
+    4: { label: "3.5×", stepMs: 200, animMs: 130, anim3dMs: 480 },
   };
 
   const els = {
@@ -46,6 +47,14 @@
     tabBtnTests: document.getElementById("tab-btn-tests"),
     tabDelta: document.getElementById("tab-delta"),
     tabTests: document.getElementById("tab-tests"),
+    stage: document.getElementById("stage"),
+    stage3d: document.getElementById("stage-3d"),
+    stageLoading: document.getElementById("stage-loading"),
+    btnView3d: document.getElementById("btn-view-3d"),
+    btnView2d: document.getElementById("btn-view-2d"),
+    cameraToggle: document.getElementById("camera-toggle"),
+    btnSound: document.getElementById("btn-sound"),
+    btnFullscreen: document.getElementById("btn-fullscreen"),
   };
 
   let formalDef = null;
@@ -56,6 +65,10 @@
   let trainAnimFrame = null;
   let inputTimer = null; // debounce da digitação
   let requestSeq = 0; // descarta respostas de requisições antigas que chegam fora de ordem
+
+  let metro = null; // maquete 3D (static/js/metro3d.js); null se WebGL indisponível
+  let viewMode = "3d";
+  let lastAnimMs = 0; // duração da última viagem do trem na maquete
 
   const INPUT_DEBOUNCE_MS = 150;
   // Extras da bateria de testes exibidos como chips (os dados vêm de CASOS_TESTE_EXTRAS no servidor)
@@ -399,6 +412,36 @@
     // Estado dos botões de navegação
     els.btnPrev.disabled = currentStep === 0;
     els.btnNext.disabled = currentStep >= simData.comprimento;
+
+    updateMetro(animateMove);
+  }
+
+  // Maquete 3D: anima o trem pela mesma transição δ que o servidor calculou.
+  // A maquete só desenha; quem decide o caminho é sempre a resposta de /api/simular.
+  function updateMetro(animateMove) {
+    lastAnimMs = 0;
+    if (!metro || !simData) return;
+    lastAnimMs = metro.update({
+      state: simData.caminho_estados[currentStep] || "q0",
+      passo: currentStep > 0 ? simData.passos[currentStep - 1] : null,
+      animate: Boolean(animateMove && currentStep > 0 && is3dActive()),
+      atEnd: currentStep === simData.comprimento,
+      aceita: simData.aceita,
+      vazia: simData.vazia,
+      step: currentStep,
+      durationMs: getSpeedConfig().anim3dMs,
+    });
+  }
+
+  function is3dActive() {
+    return Boolean(metro) && viewMode === "3d";
+  }
+
+  // Na maquete, o próximo passo espera o trem chegar (+ uma pausa na estação)
+  function nextStepDelay() {
+    const cfg = getSpeedConfig();
+    if (is3dActive()) return Math.max(cfg.stepMs, lastAnimMs + cfg.anim3dMs * 0.3);
+    return cfg.stepMs;
   }
 
   function scheduleNextStep() {
@@ -418,7 +461,7 @@
       } else {
         stopPlayback();
       }
-    }, getSpeedConfig().stepMs);
+    }, nextStepDelay());
   }
 
   async function startPlay() {
@@ -573,12 +616,156 @@
     });
   }
 
+  // ── Palco: maquete 3D × diagrama, câmeras, som e modo apresentação ─────────
+
+  function showStationInfo(estado) {
+    if (!formalDef) return;
+    const meta = formalDef.estacoes[estado];
+    els.stationInfoBadge.textContent = `${estado} (${meta.nome}): ${meta.descricao}`;
+  }
+
+  function setViewMode(mode) {
+    viewMode = mode === "3d" && metro ? "3d" : "2d";
+    const is3d = viewMode === "3d";
+    els.stage.classList.toggle("view-3d", is3d);
+    els.stage.classList.toggle("view-2d", !is3d);
+    els.btnView3d.classList.toggle("active", is3d);
+    els.btnView2d.classList.toggle("active", !is3d);
+    els.btnView3d.setAttribute("aria-selected", String(is3d));
+    els.btnView2d.setAttribute("aria-selected", String(!is3d));
+    if (metro) metro.setActive(is3d);
+  }
+
+  function setCamera(mode) {
+    if (!metro) return;
+    if (viewMode !== "3d") setViewMode("3d");
+    metro.setCameraMode(mode);
+    els.cameraToggle.querySelectorAll(".seg-btn").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.cam === mode);
+    });
+  }
+
+  function updateSoundButton() {
+    const muted = !metro || metro.muted;
+    els.btnSound.textContent = muted ? "🔇 Mudo" : "🔊 Som";
+    els.btnSound.setAttribute("aria-pressed", String(!muted));
+  }
+
+  function unlockAudio() {
+    if (metro) metro.unlockAudio();
+  }
+
+  function setPresentation(on) {
+    document.body.classList.toggle("apresentacao", on);
+    els.btnFullscreen.textContent = on ? "✕ Sair" : "⛶ Apresentar";
+  }
+
+  function toggleFullscreen() {
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => setPresentation(false));
+      return;
+    }
+    if (document.body.classList.contains("apresentacao")) {
+      setPresentation(false);
+      return;
+    }
+    // Sem API de tela cheia (ou bloqueada): aplica só o layout de apresentação
+    const root = document.documentElement;
+    if (!root.requestFullscreen) {
+      setPresentation(true);
+      return;
+    }
+    root.requestFullscreen().catch(() => setPresentation(true));
+  }
+
+  function isTypingTarget(target) {
+    if (!target) return false;
+    const tag = target.tagName;
+    return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
+  }
+
+  function onShortcut(e) {
+    if (e.ctrlKey || e.metaKey || e.altKey || isTypingTarget(e.target)) return;
+    const cameras = { 1: "seguir", 2: "geral", 3: "cabine" };
+    let handled = true;
+    if (e.key === " ") {
+      // Tira o foco do botão para o Espaço não "clicar" nele também ao soltar a tecla
+      if (e.target && e.target.tagName === "BUTTON") e.target.blur();
+      els.btnPlay.click();
+    } else if (e.key === "ArrowRight") {
+      els.btnNext.click();
+    } else if (e.key === "ArrowLeft") {
+      els.btnPrev.click();
+    } else if (cameras[e.key]) {
+      setCamera(cameras[e.key]);
+    } else if (e.key === "f" || e.key === "F") {
+      toggleFullscreen();
+    } else if (e.key === "m" || e.key === "M") {
+      els.btnSound.click();
+    } else {
+      handled = false;
+    }
+    if (handled) e.preventDefault();
+  }
+
+  function bindStageEvents() {
+    els.btnView3d.addEventListener("click", () => setViewMode("3d"));
+    els.btnView2d.addEventListener("click", () => setViewMode("2d"));
+
+    els.cameraToggle.querySelectorAll(".seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => setCamera(btn.dataset.cam));
+    });
+
+    els.btnSound.addEventListener("click", () => {
+      if (!metro) return;
+      metro.setMuted(!metro.muted);
+      unlockAudio();
+      updateSoundButton();
+    });
+
+    els.btnFullscreen.addEventListener("click", toggleFullscreen);
+    document.addEventListener("fullscreenchange", () => {
+      setPresentation(Boolean(document.fullscreenElement));
+    });
+
+    document.addEventListener("keydown", onShortcut);
+  }
+
+  // Carrega a maquete sob demanda: se o WebGL não estiver disponível (ou o módulo
+  // falhar), o simulador continua funcionando só com o diagrama 2D.
+  async function initMetro3D() {
+    try {
+      const { createMetro3D } = await import(document.body.dataset.metro3dSrc);
+      metro = createMetro3D(els.stage3d, {
+        estacoes: formalDef.estacoes,
+        transicoes: formalDef.transicoes,
+        onStationClick: showStationInfo,
+      });
+      setViewMode(viewMode);
+      updateMetro(false);
+    } catch (err) {
+      console.error("Maquete 3D indisponível; usando o diagrama 2D.", err);
+      metro = null;
+      els.stage.classList.add("sem-3d");
+      els.btnSound.disabled = true;
+      els.btnSound.title = "Os efeitos sonoros acompanham a maquete 3D";
+      setViewMode("2d");
+    } finally {
+      els.stageLoading.classList.add("done");
+      updateSoundButton();
+    }
+  }
+
   function bindEvents() {
+    bindStageEvents();
+
     els.btnPlay.addEventListener("click", () => {
+      unlockAudio();
       startPlay().catch(showError);
     });
 
     els.btnNext.addEventListener("click", async () => {
+      unlockAudio();
       stopPlayback();
       try {
         if (!(await ensureSimulation())) return;
@@ -602,6 +789,7 @@
     });
 
     els.btnInstant.addEventListener("click", async () => {
+      unlockAudio();
       stopPlayback();
       try {
         if (!(await ensureSimulation())) return;
@@ -657,12 +845,7 @@
     els.btnRunTests.addEventListener("click", runServerTests);
 
     document.querySelectorAll(".station-node").forEach((node) => {
-      node.addEventListener("click", () => {
-        if (!formalDef) return;
-        const st = node.dataset.state;
-        const meta = formalDef.estacoes[st];
-        els.stationInfoBadge.textContent = `${st} (${meta.nome}): ${meta.descricao}`;
-      });
+      node.addEventListener("click", () => showStationInfo(node.dataset.state));
     });
   }
 
@@ -677,7 +860,9 @@
     els.input.maxLength = formalDef.tamanho_maximo_cadeia;
     renderDeltaTable();
     renderPresetChips();
+    const metroPronto = initMetro3D();
     await loadSimulationForInput();
+    await metroPronto;
     await runServerTests();
   }
 

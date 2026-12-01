@@ -11,7 +11,8 @@ Aplicação web educacional desenvolvida para a disciplina de **Teoria da Comput
 O sistema traduz o funcionamento formal de um AFD em uma viagem de metrô interativa:
 
 * **Fita de entrada e cabeça de leitura:** cada caractere da cadeia é exibido em uma célula indexada com sua classificação ($\Sigma$), destacando o símbolo sendo lido no momento.
-* **Mapa SVG da "Linha Decimal":** mostra as estações (`q0` a `q4`), o pátio de desvio (`q_erro`), os trilhos principais/expressos e um trem animado que percorre exatamente o caminho de cada transição $\delta(q_i, c) \to q_j$.
+* **Maquete 3D da "Linha Decimal" (visão padrão):** um trem de metrô modelado em 3D percorre uma linha em que **cada aresta do AFD é um trilho de verdade**: a linha principal liga `q0 → q1 → q2 → q3 → q4`, um viaduto expresso faz `q0 → q2` (dígito sem sinal), os túneis `q1` e `q3` são as passagens obrigatórias e todos os desvios de erro convergem para o Pátio de Desvio (`q_erro`). Os laços $\delta(q, \text{dígito}) = q$ aparecem como anéis luminosos sobre `q2` e `q4`. Ao aceitar, o trem abre as portas na estação final (com som e confete); ao rejeitar, a estação pisca em vermelho com alarme.
+* **Diagrama de estados (SVG):** a mesma linha como mapa de metrô em 2D, com o trem animado sobre a curva exata de cada transição $\delta(q_i, c) \to q_j$. Um botão no palco alterna entre a maquete e o diagrama.
 * **Diário de bordo (narrador):** descreve em linguagem natural cada transição executada e o motivo final de aceitação ou rejeição.
 * **Tabela de transição ($\delta$) sincronizada:** destaca em tempo real o estado atual e a coluna da categoria do símbolo lido.
 * **Bateria de testes integrada:** executa no servidor os 10 casos oficiais da Fase 1 (7 aceitos e 3 rejeitados) mais 8 casos extras de borda, permitindo carregar qualquer caso diretamente na fita.
@@ -60,10 +61,14 @@ simulador-afd-metro/
 ├── requirements.txt       # Dependência única: Flask
 ├── README.md              # Documentação do projeto
 ├── templates/
-│   └── index.html         # Estrutura HTML e diagrama SVG da Linha Decimal
+│   └── index.html         # Estrutura HTML, palco (3D/SVG), HUD e importmap do Three.js
 └── static/
-    ├── style.css          # Tema visual de mapa de metrô e animações
-    └── script.js          # Controle de reprodução, fita, SVG e chamadas à API
+    ├── style.css          # Tema visual de mapa de metrô, HUD e modo apresentação
+    ├── script.js          # Controle de reprodução, fita, SVG, atalhos e chamadas à API
+    ├── js/
+    │   ├── metro3d.js     # Maquete 3D: trilhos, estações, trem, câmeras e efeitos
+    │   └── sound.js       # Efeitos sonoros sintetizados (Web Audio, sem arquivos)
+    └── vendor/three/      # Three.js r187 (licença MIT) servido localmente: funciona offline
 ```
 
 ---
@@ -93,6 +98,28 @@ simulador-afd-metro/
 * **Animação do trem (`animateTrainAlongEdge`)**: interpola a posição do trem em SVG usando `getTotalLength()` e `getPointAtLength()` ao longo da curva exata da transição percorrida.
 * **Inspeção e navegação**: clicar em qualquer estação no mapa exibe sua descrição; clicar em qualquer item do diário de bordo posiciona a simulação diretamente naquele passo.
 * **Atalhos rápidos e validação**: chips de teste rápido acima da fita e aba **Bateria de Testes (Fase 1)** com botão para reexecutar todos os casos no servidor.
+
+### Maquete 3D ([`static/js/metro3d.js`](static/js/metro3d.js))
+
+A maquete **não valida nada**: ela só desenha a resposta de `/api/simular`. A cada passo, `script.js` chama `metro.update(...)` com o estado atual e a transição que o servidor calculou, e o trem percorre o trilho daquela aresta.
+
+* **Modelagem procedural** com [Three.js](https://threejs.org): carroceria extrudada a partir do perfil lateral, portas deslizantes, truques com rodas que giram, letreiro de LED com o estado atual, faróis e janelas iluminadas. Nenhum modelo externo é baixado.
+* **Trilhos por aresta:** cada transição é um caminho (retas e curvas de Bézier) amostrado por comprimento de arco; o trem se orienta pelos truques dianteiro e traseiro de cada carro, como um trem real numa curva. Um rastro luminoso amarelo (ou vermelho, para desvios de erro) marca a aresta percorrida.
+* **Câmeras:** *Seguir trem* (acompanha o trem e permite girar/aproximar com o mouse), *Visão geral* (a linha inteira, enquadrada conforme o tamanho da tela) e *Cabine* (vista do maquinista).
+* **Desempenho:** a resolução de renderização é limitada a ~2,2 megapixels para manter a fluidez em projetores 1080p com GPU integrada, e o laço de desenho pausa quando a aba fica oculta ou o diagrama 2D está em uso.
+* **Sem WebGL:** se o navegador não suportar WebGL 2, a página segue funcionando com o diagrama 2D.
+
+### Controles do palco e atalhos de teclado
+
+| Tecla | Ação |
+| :---: | :--- |
+| `Espaço` | Executar / pausar |
+| `←` `→` | Passo anterior / próximo |
+| `1` `2` `3` | Câmera: seguir trem · visão geral · cabine |
+| `F` | Modo apresentação (tela cheia) |
+| `M` | Liga/desliga o som |
+
+Os atalhos ficam desativados enquanto o cursor está no campo da cadeia. O som só começa depois do primeiro clique (exigência dos navegadores) e a preferência fica salva no navegador.
 
 ---
 
@@ -131,3 +158,4 @@ Abra o navegador em `http://127.0.0.1:5000`.
 * **Disciplina:** Teoria da Computação · 2026.2 (Fase 2)
 * **Professor:** Prof. Me. Júlio César Andrade
 * **Integrantes:** Bernardo Santos Araujo & Isaac Fonseca Gonçalves dos Santos
+* **Bibliotecas:** [Flask](https://flask.palletsprojects.com) (servidor) e [Three.js](https://threejs.org) r187 (maquete 3D, licença MIT, cópia em [`static/vendor/three/LICENSE`](static/vendor/three/LICENSE))
